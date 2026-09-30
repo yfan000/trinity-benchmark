@@ -47,7 +47,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
-SRC = TRIN / "samples_v8base.jsonl"
+# Corpus-version prefix follows $TRINITY_CORPUS, like the directory. Hardcoding "v8" here
+# made this tool read v8 filenames out of whatever directory it was pointed at.
+_CV = __import__("os").environ.get("TRINITY_CORPUS", "v8")
+SRC = TRIN / f"samples_{_CV}base.jsonl"
 
 # Heading names the generator emits, in the three styles it uses: "## Name", "**Name:**", "Name:".
 # Matching is on the normalised head of a line, prefix-wise, because it also produces
@@ -306,7 +309,7 @@ def rebuild(stripped: str, cuts: list[dict], original_len: int) -> str:
 
 def derive(arm: str) -> int:
     rows = [json.loads(l) for l in SRC.open()]
-    dst = TRIN / f"samples_v8{arm}.jsonl"
+    dst = TRIN / f"samples_{_CV}{arm}.jsonl"
     n_changed, problems = 0, []
     with dst.open("w") as f:
         for r in rows:
@@ -355,7 +358,7 @@ def check_row(out: dict, base: dict) -> list[str]:
 def verify(arm: str) -> int:
     base = {(r["subtask"], r["app"], r["system"]): r["prompt"]
             for r in (json.loads(l) for l in SRC.open())}
-    path = TRIN / f"samples_v8{arm}.jsonl"
+    path = TRIN / f"samples_{_CV}{arm}.jsonl"
     if not path.exists():
         print(f"  {path.name} missing — run --derive first")
         return 1
@@ -389,7 +392,7 @@ def main() -> int:
 
     if a.show:
         arm, app, system = a.show
-        for r in (json.loads(l) for l in (TRIN / f"samples_v8{arm}.jsonl").open()):
+        for r in (json.loads(l) for l in (TRIN / f"samples_{_CV}{arm}.jsonl").open()):
             if r["app"] == app and r["system"] == system:
                 print(f"===== {r['subtask']} =====\n{r['prompt']}\n")
         return 0
