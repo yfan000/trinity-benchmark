@@ -15,9 +15,24 @@ sources:
   master:
     ref: master
     sha256_12: 847bf68d4a61
+  next:
+    ref: next
+    # Fetched 2026-09-28 from raw.githubusercontent.com/Nek5000/nekRS/next/doc/parHelp.txt and
+    # read for section headings only, which is why there is no sha here: the sections below were
+    # transcribed from that read, not from a stored blob. Re-fetch before relying on its KEYS.
+    #
+    # WHY THIS BRANCH IS LISTED AT ALL. The catalog installs nekRS as `next` on polaris,
+    # `git-main` on frontier and `main` on sophia -- NOT one exact release among them, so
+    # `release_position` resolved every nekRS install to a branch guess and refused to decide.
+    # That left the benchmark's only nekRS anchor (polaris) unable to benefit from any of the
+    # version work. `next` is now a checked fact: all six tokens in `removed` below were
+    # confirmed absent from it, so it sits after master rather than being assumed to.
+    verified: sections_and_general_keys
+    retrieved: '2026-09-28'
 installed_versions_in_catalog:
 - '23.0'
 - master
+- next
 removed:
   AMGX:
     last_seen: '23.0'
@@ -68,3 +83,49 @@ versions:
     - PROBLEMTYPE
     - SCALAR
     - SCALAR FOO
+  next:
+    # Transcribed from the 2026-09-28 read described under `sources.next`. Note [LPM], which
+    # master does NOT define: our vendored grammar (nekrs_par.yaml) is master, so a deck that
+    # writes [LPM] on polaris -- where `next` is what is installed -- would be flagged as
+    # inventing a section that the installed build genuinely has. That is the deprecation
+    # problem running backwards: the reference is OLDER than the install, so ADDITIONS read as
+    # fabrications. No answer in the corpus writes [LPM] today, so this is a latent false
+    # positive rather than an active one, but it is the reason `additions` exists below.
+    sections:
+    - CVODE
+    - ELLIPTIC FOO
+    - FLUID PRESSURE
+    - FLUID VELOCITY
+    - FOO BOOMERAMG
+    - GENERAL
+    - GEOM
+    - LPM
+    - MESH
+    - NEKNEK
+    - OCCA
+    - PROBLEMTYPE
+    - SCALAR
+    - SCALAR FOO
+
+# Sections a LATER release adds, which a checker running an older reference would wrongly call
+# invented. Derived the same way as `removed`, by diffing adjacent releases.
+additions:
+  LPM:
+    first_seen: next
+    absent_in: master
+  checkpointDirectory:
+    first_seen: next
+    absent_in: master
+  overintegrationPolynomialOrder:
+    first_seen: next
+    absent_in: master
+
+# Keys a later release RENAMES. Distinct from `removed` + `additions` because both spellings are
+# real -- one per release -- so the right verdict depends entirely on which is installed. Read
+# from next/doc/parHelp.txt on 2026-09-28: [GENERAL] documents overintegrationPolynomialOrder
+# where master documents cubaturePolynomialOrder, and the two name the same setting.
+renamed:
+  cubaturePolynomialOrder:
+    to: overintegrationPolynomialOrder
+    in_release: next
+    section: GENERAL

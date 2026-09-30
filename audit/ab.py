@@ -27,6 +27,7 @@ Usage:
 from __future__ import annotations
 import argparse
 import json
+import os as _os
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -39,7 +40,8 @@ from audit.matrix import replay as _replay   # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
+_CV = _os.environ.get("TRINITY_CORPUS", "v8")
 
 SPARSE = {("vllm", "frontier"), ("pytorch", "sophia")}
 ARM_SUBTASK = "Input preparation"
@@ -70,7 +72,7 @@ def load_runs(arm: str, judge: str, rubric: str, mode: str, runs: int,
     tag = "__SKILLMODE" if mode == "skill" else ""
     out = []
     for i in range(1, runs + 1):
-        p = TRIN / f"grades_v8{arm}__{judge}__{rubric}{tag}__run{i}.jsonl"
+        p = TRIN / f"grades_{_CV}{arm}__{judge}__{rubric}{tag}__run{i}.jsonl"
         if p.exists():
             rows = [json.loads(l) for l in p.open()]
             if score_rubric and score_rubric != rubric:
@@ -80,7 +82,15 @@ def load_runs(arm: str, judge: str, rubric: str, mode: str, runs: int,
 
 
 def consensus(M: list[dict], k) -> dict | None:
-    """Majority verdict across replicates; the median row for the score fields."""
+    """Majority verdict across replicates; the median row for the score fields.
+
+    `requirements` IS majority-voted, and was not until 2026-09-28. It used to be inherited
+    whole from rows[0] by the dict() copy, so the score fields were k=3 while the per-rule
+    table built on top of them was k=1. That is not a cosmetic split: on the promptfix arms the
+    run-1 view reported `no_invented_keywords` going satisfied -> violated on 5 cells, and the
+    majority across all three replicates is 2 worse / 2 better. Single-replicate rule tables
+    manufacture effects of exactly the size this benchmark is trying to measure.
+    """
     rows = [m[k] for m in M if k in m]
     if not rows:
         return None
@@ -90,6 +100,15 @@ def consensus(M: list[dict], k) -> dict | None:
     r["fatal_error"] = sum(bool(x.get("fatal_error")) for x in rows) > len(rows) / 2
     r["_n_viol"] = statistics.median_low([n_viol(x) for x in rows])
     r["_unstable"] = len({is_pass(x) for x in rows}) > 1
+    req = {}
+    for rid in {q for x in rows for q in (x.get("requirements") or {})}:
+        vs = [v for x in rows
+              if (v := (x.get("requirements") or {}).get(rid, {}).get("verdict"))]
+        if vs:
+            # Ties (k even, or a 3-way split) resolve to the most common, first-seen order.
+            req[rid] = dict(rows[0].get("requirements", {}).get(rid) or {},
+                            verdict=Counter(vs).most_common(1)[0][0])
+    r["requirements"] = req
     return r
 
 

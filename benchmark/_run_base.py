@@ -32,7 +32,7 @@ import config  # noqa: E402
 from benchmark import prompt as judge
 from benchmark.task_spec import SUBTASKS  # noqa: E402
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 SAMPLES = TRIN / "samples.jsonl"
 ANSWERS = TRIN / "answers.jsonl"
 GRADES = TRIN / "grades.jsonl"
@@ -60,10 +60,26 @@ MAX_TOKENS = 4096  # job scripts and input decks are long; truncation reads as a
 # 40-sample v6 set: nemotron-3-ultra hit a 4,096 cap on 13 of 40 prompts (32%), 10 of them
 # emitting zero characters, every one reporting finish_reason="length" at exactly 4,096
 # completion tokens. Software selection never truncated (670 tokens mean); Resource selection
-# truncated 6 times in 10 (3,183 tokens mean when it completed). The other three models are
-# not reasoning models, never approach the cap, and are left alone so their results stand.
+# truncated 6 times in 10 (3,183 tokens mean when it completed).
+#
+# gpt-oss-120b ADDED 2026-09-29, correcting "the other three models are not reasoning models,
+# never approach the cap, and are left alone so their results stand". That claim was wrong and
+# config.py:122 already contradicted it, listing openai/gpt-oss-120b as a reasoning model
+# "confirmed directly this session". The two sets disagreed because this one keys on SHORT
+# names and that one on full model ids, so neither lookup ever saw the other.
+#
+# Evidence for the correction, all gpt-oss-120b, all empty generations with no error:
+#   v8 richIP / targetenvIP / restructIP / catalogIP  — 4 dropped answers
+#   v9 rich                                            — 1 dropped answer
+#   frequency tracked prompt length across four arms: noexample (shortest) 40/40,
+#   control 40/40, +facts 38/40, restructure 38/40 — monotonic, and exactly the signature
+#   of chain-of-thought consuming the cap before any output is emitted.
+#
+# THIS CHANGES WHAT gpt-oss-120b MEANS. Its v8 numbers were produced at 4096 and are not
+# comparable with anything produced after this line. v8 is frozen, so those stand as collected;
+# v9 onward runs at 16384. Do not pool the two.
 REASONING_MAX_TOKENS = 16384
-REASONING_MODELS = {"nemotron-3-ultra"}
+REASONING_MODELS = {"nemotron-3-ultra", "gpt-oss-120b"}
 
 
 def max_tokens_for(model: str) -> int:

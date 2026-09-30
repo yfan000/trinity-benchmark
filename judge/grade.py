@@ -37,10 +37,11 @@ from judge.skills.loader import load as load_skill  # noqa: E402
 from benchmark import catalog
 from judge.checks import (evaluate as run_checks, guard_blocks,  # noqa: E402
                                    cache_get)
-from benchmark.generate import CATALOG, app_yaml, grading_key, scheduler  # noqa: E402
+from benchmark.generate import (CATALOG, app_yaml, grading_key, scheduler,  # noqa: E402
+                                 version_block)
 from benchmark.task_spec import SUBTASKS  # noqa: E402
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 
 _FC = ROOT / "judge" / "skills" / "format_contracts.yaml"
 FORMAT_CONTRACTS = (yaml.safe_load(_FC.read_text()) or {}).get("contracts", {}) \
@@ -153,10 +154,24 @@ def derive_scores(merged: dict, skill) -> dict:
 
 
 def render_catalog(system: str, app: str, subtask: str) -> str:
+    """What the judge is told about the environment.
+
+    THE VERSION BLOCK LEADS, and it was absent until 2026-09-28. `grading_key` returns {} for
+    Input preparation, so on the subtask where `no_invented_keywords` is FATAL and judge-decided
+    the judge was shown nothing about the environment at all -- no application version, no
+    documentation. It marked answers against whichever release its pre-training favoured, while
+    the model wrote for whichever release ITS pre-training favoured. A verdict on version-
+    dependent syntax was then two independent guesses being compared to each other.
+
+    This changes judge behaviour, so grades collected with and without it are NOT comparable:
+    both arms of any comparison must be judged with the same setting.
+    """
     spec = SUBTASKS[subtask]
     key = grading_key(system, app, spec["key_fields"])
     lines = [f"{k}: {json.dumps(v) if not isinstance(v, str) else v}"
              for k, v in key.items()]
+    if (vb := version_block(system, app)):
+        lines = [vb, ""] + lines
     qs = {k: q.raw for k, q in catalog.queues(system).items()}
     if qs and subtask in ("Resource selection", "Batch job creation"):
         lines.append("queues: " + "; ".join(

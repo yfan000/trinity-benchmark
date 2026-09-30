@@ -4,8 +4,23 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Load .env from repo root
-load_dotenv(Path(__file__).parent.parent.parent / ".env")
+# Load .env by walking UP from this file, taking the first hit.
+#
+# This was a single hardcoded `parent.parent.parent / ".env"`, which resolves to the directory
+# ABOVE the checkout's parent -- /Users/fany/Desktop/.env on this machine, while the real file
+# sits one level lower at /Users/fany/Desktop/cluade_test/.env. load_dotenv() on a missing path
+# is a silent no-op, so ALCF_INFERENCE_TOKEN stayed "" and every inference call went out as
+# `Authorization: Bearer ` with nothing after it. That surfaces as
+# `LocalProtocolError: Illegal header value b'Bearer '` once per answer, and the runner records
+# no answer for a failed call -- so a whole arm comes back as an empty file rather than as an
+# auth error. Two arms (80 answers) were lost that way before anyone looked at the log.
+#
+# ARGO_USER hid the breakage: it falls back to $USER, so Argo-routed calls kept working while
+# every Sophia/Minerva-routed one failed. Walking up finds the file wherever the checkout sits.
+for _cand in (Path(__file__).resolve().parent, *Path(__file__).resolve().parents):
+    if (_cand / ".env").is_file():
+        load_dotenv(_cand / ".env")
+        break
 
 _DEFAULT_SOPHIA_URL = "https://inference-api.alcf.anl.gov/resource_server/sophia/vllm/v1"
 SOPHIA_URL = os.getenv("VLLM_ENDPOINT", _DEFAULT_SOPHIA_URL)

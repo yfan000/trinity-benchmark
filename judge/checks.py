@@ -42,7 +42,7 @@ from judge.skills.loader import load as load_skill  # noqa: E402
 from benchmark.generate import CATALOG, app_yaml, scheduler  # noqa: E402
 from benchmark import catalog
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 
 # A reservation is a legitimate queue. 24 real scripts use `-q R7143698` and another uses
 # R7156017; a check that consulted only the catalog's queue table would fail all of them.
@@ -672,7 +672,14 @@ def _grammar_valid(req, ctx) -> tuple[str, str]:
     except Exception:
         return "not_evaluated", "grammar checker unavailable"
     app = ctx.get("app", "")
-    r = validate(app, ctx.get("answer", "") or "")
+    # The installed release is resolved BEFORE parsing, not after, so a token that is correct on
+    # this machine never becomes a finding in the first place. Reporting it and then explaining
+    # it away still puts it in front of the judge, and the judge marks what it is shown.
+    try:
+        _inst = (app_yaml(ctx.get("system", ""), app) or {}).get("version")
+    except Exception:
+        _inst = None
+    r = validate(app, ctx.get("answer", "") or "", _inst)
     if r is None:
         return "not_evaluated", f"no vendored grammar for {app!r}"
     if not r["unknown"]:
@@ -683,11 +690,7 @@ def _grammar_valid(req, ctx) -> tuple[str, str]:
     # Without this the evidence read "not present in gromacs@main", which is true and useless:
     # it does not distinguish a fabricated key from a real one removed three releases ago, and
     # that distinction is the whole reason the two-judge adjudication scored the parser 0.
-    inst = None
-    try:
-        inst = (app_yaml(ctx.get("system", ""), app) or {}).get("version")
-    except Exception:
-        pass
+    inst = _inst
     parts, nrem = [], 0
     for u in r["unknown"][:6]:
         tok = u.split(":")[-1].split()[0].strip("[]")
@@ -740,7 +743,15 @@ def evaluate(subtask: str, app: str, system: str, answer: str,
            "app_cfg": app_yaml(system, app), "extracted": extracted or {},
            "binary_files": skill.binary_files}
     out = {}
-    for r in skill.deterministic:
+    # A requirement that carries a `check:` but is `decided_by: judge` runs as a SHADOW: its
+    # verdict is recorded and decides nothing. Without this the check never executed at all --
+    # `skill.deterministic` filters on decided_by == "deterministic", so `grammar_valid` was
+    # wired into the rubric, documented as "stored as a code_verdict and shown to nobody", and
+    # in fact produced nothing on any of 240 graded rows. The comparison between parser and
+    # judge that its docstring exists to enable had never run through this path.
+    shadowed = [r for r in skill.requirements
+                if r.get("decided_by") != "deterministic" and (r.get("check") or {}).get("kind")]
+    for r in list(skill.deterministic) + shadowed:
         why = guard_blocks(r, app, system)
         if why:
             out[r["id"]] = {"verdict": "not_applicable", "evidence": why}
