@@ -224,7 +224,7 @@ def example_check() -> int:
     # BASE specifically, not "whichever exists". The rich arm is derived from base, so a rich
     # file without a base file is stale by definition — and accepting it let this gate report
     # PASS against a corpus two regenerations old.
-    _p = ROOT / "data" / "corpus" / "v8" / "samples_v8base.jsonl"
+    _p = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8") / "samples_v8base.jsonl"
     if _p.exists():
         for _r in (_json.loads(l) for l in _p.open()):
             if _r["subtask"] == "Input preparation":

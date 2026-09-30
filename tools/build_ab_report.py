@@ -31,7 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from audit.matrix import GRADED_UNDER, replay, rule_classes        # noqa: E402
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 RUBRIC = "r28"
 ARMS = ("base", "rich")          # overridden by --arms; the published pair by default
 SPARSE = {("vllm", "frontier"), ("pytorch", "sophia")}   # no format contract: the placebo stratum

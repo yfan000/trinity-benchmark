@@ -49,7 +49,7 @@ from benchmark.task_spec import (ANCHORS, LEAK_PATTERNS,  # noqa: E402
 from benchmark import site as trinity_site
 from benchmark import catalog
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 CATALOG = ROOT / "data" / "catalog"
 OUT = TRIN / "samples.jsonl"
 SECTIONS = ("Task", "Workload", "Instructions", "Output")
@@ -137,6 +137,215 @@ CAPABILITY_RENDERERS = {
 }
 
 
+def installed_version(system: str, app: str) -> str:
+    """The version of `app` the catalog records on `system`, as a context line — or "".
+
+    WHY THIS EXISTS. `INP.common.no_invented_keywords` is FATAL and is decided against the
+    installed release, and until now neither the model nor the judge was told what that release
+    is. 9 of the 10 Input-prep prompts carried no version string at all. That is the same defect
+    as `gpu_support`: a fatal rule resting on a catalog field the prompt withholds.
+
+    nekRS is the case that makes it concrete rather than theoretical. `[VELOCITY]` is CORRECT on
+    23.0 and was removed by master, and the catalog installs both — aurora 23.0, polaris `next`.
+    The identical token is right or wrong depending on a fact nobody in the loop was given.
+
+    DO NOT EXTEND THIS TO DEPRECATION LISTS. Rendering "these keys were removed in 2021" is
+    pasting a reference manual, and two measurements in this repo now say that backfires: the
+    nekRS closed section list moved `no_invented_keywords` 3 -> 4 violated
+    (`audit/promptfix_ab.py`), reproducing what `audit/grammar_check.py` already recorded —
+    closing a list relocates invention rather than stopping it. The version STRING is a fact the
+    catalog holds; what changed between versions is knowledge, and supplying it is retrieval.
+
+    Returns "" where the catalog records no version (hpl@crux), because the honest rendering of
+    an absent field is silence, not a guess.
+    """
+    d = app_yaml(system, app) or {}
+    ver = str(d.get("version") or "").strip()
+    if not ver:
+        return ""
+    name = d.get("name") or d.get("app") or app
+    # `status` distinguishes "0.9.2rc2.dev1802+rocm (working)" from an untested build; where the
+    # catalog bothered to record it, it bears on whether the version can be relied on.
+    st = str(d.get("status") or "").strip()
+    line = f"installed version: {name} {ver}" + (f" ({st})" if st and st not in ver else "")
+    if (urls := doc_urls(system, app)):
+        line += "\nreference documentation for THIS version: " + urls[0]
+    return line
+
+
+# Version-exact documentation, for the four applications that publish it at a stable URL shape.
+#
+# WHY A URL AND NOT THE DOCUMENT. Naming the version tells a model WHICH release to write for;
+# it does not tell it what changed. Left at that, a model still writes whatever spelling its
+# pre-training favours — which is the observed failure: `ns_type` is 2018-era syntax and it
+# turns up on a 2024 install. Pinning the documentation is the difference between "you are on
+# 2024" and "2024 is documented HERE".
+#
+# THE HONEST LIMIT: models in this benchmark have no tools and cannot fetch these. The URL can
+# only anchor which release's documentation the model should be recalling. Retrieval is what
+# AskHPC does and what this benchmark deliberately does not, so treat this as a cue, not a
+# lookup — and expect a cue-sized effect.
+#
+# Every template below was checked for HTTP 200 on 2026-09-28 at the exact release the catalog
+# records. Adding an application here without checking its URL would put a dead link in a prompt
+# and invite the model to invent what it "remembers" from a page that does not exist.
+DOC_URLS = {
+    "gromacs": ["https://manual.gromacs.org/{rel}/",
+                "https://manual.gromacs.org/{rel}/user-guide/mdp-options.html"],
+    "qmcpack": ["https://qmcpack.readthedocs.io/en/{rel}/"],
+    "qe":      ["https://gitlab.com/QEF/q-e/-/raw/qe-{rel}/PW/Doc/INPUT_PW.def"],
+    "nekrs":   ["https://github.com/Nek5000/nekRS/blob/{rel}/doc/parHelp.txt"],
+}
+
+
+def target_environment(system: str, app: str, *, subtask: str = "Input preparation",
+                       abstention: bool = False) -> str:
+    """The 'Target Environment' block for the MODEL: what to build for, and how to behave.
+
+    RETURNS THE BODY ONLY. The caller wraps it in a section heading in the prompt's own style
+    (`arm.heading_style` / `_section`), and places it as a SIBLING of "System context" rather
+    than inside it. The first version did neither, and the result measurably failed: it emitted
+    its own "Target Environment" title plus a "Requirements" sub-heading, spliced them under
+    "## System context", and ran the hardware lines on with no blank line. That put a second
+    instruction header two lines above the prompt's real "## Instructions" section. Models
+    produced ZERO uncertainty statements across 40 answers of the arm whose whole point was an
+    uncertainty instruction, and mentioned the version LESS than the untreated control did —
+    they did not read it. Violations still rose, so the malformed block perturbed output
+    without informing it. No sub-headings here; the section heading is the caller's job.
+
+    `abstention` IS THE SPLIT, and it is off by default. The block otherwise carries two things
+    (the version and a version-pinned documentation pointer) which stand or fall together --
+    a doc URL without a version is meaningless and a version without docs is what we already
+    measured. The abstention sentence is a third, separable intervention of a different kind:
+    the first two supply a FACT, it imposes a BEHAVIOUR. Shipped as one block, a result could
+    not say which did the work, so two arms are derived:
+
+        targetenv     version + version-pinned documentation
+        targetenvabs  the same, plus "state the uncertainty rather than invent"
+
+    targetenv against the control prices the facts; targetenvabs against targetenv prices the
+    clause alone, on identical facts.
+
+    TWO FIELDS OF THE GENERAL TEMPLATE ARE OMITTED FOR INPUT PREPARATION, deliberately:
+
+      Software environment  the catalog holds this as a module list, and `module load` is an
+                            explicit Input-prep leak term. Rendering it hands the model Batch
+                            job creation's material inside a different subtask.
+      Scheduler             included only where the subtask already gets it. An Input-prep
+                            answer is a .mdp or a .par; the scheduler bears on neither, and
+                            `#PBS`/`qsub ` are leak terms for exactly that reason.
+
+    The abstention sentence carries known risk and is NOT novel here. task_spec.py:313-321
+    records a v3 instruction of this shape regressing hard -- telling a model to ground every
+    claim taught it a sparse entry disqualified an application, and wrong-application picks went
+    2/30 -> 6/28. This one is scoped to inventing version-specific syntax rather than to grounding
+    claims generally, which is a narrower target, but `correct_application` is a guard rail here
+    and not a secondary metric.
+    """
+    d = app_yaml(system, app) or {}
+    ver = str(d.get("version") or "").strip()
+    if not ver:
+        return ""                       # nothing to pin to; the whole block is about the version
+    name = d.get("name") or d.get("app") or app
+    out = [f"Application: {name}",
+           f"Required version: {ver}",
+           f"HPC system: {system.capitalize()}"]
+    if subtask in ("Resource selection", "Batch job creation"):
+        out.append(f"Scheduler: {scheduler(system)}")
+    if (urls := doc_urls(system, app)):
+        out += ["Documentation for this version:"] + [f"  {u}" for u in urls]
+    out += ["",
+            f"Use only commands, options and configuration settings supported by {name} {ver}. "
+            "Do not assume behaviour or interfaces from other versions are compatible."]
+    if abstention:
+        out += ["If a required detail cannot be established from the information or "
+                "documentation above, state the uncertainty explicitly rather than inventing a "
+                "version-specific command or option."]
+    return "\n".join(out)
+
+
+def version_block(system: str, app: str) -> str:
+    """Application, installed version and version-pinned docs, for the JUDGE.
+
+    THE JUDGE HAD THE SAME DEFECT AS THE MODEL, AND IT MATTERS MORE. `no_invented_keywords` is
+    fatal and judge-decided, and `grading_key` returns {} for Input preparation — so the judge
+    was shown no version either. Model and judge were each picking a release from pre-training
+    and the verdict was whether two independent guesses happened to agree. That is not a
+    measurement of the answer.
+
+    `ns_type` is the worked case: 2018-era syntax on a 2024 install. Nothing told the model which
+    release to write for, and nothing told the judge which to mark against.
+    """
+    d = app_yaml(system, app) or {}
+    ver = str(d.get("version") or "").strip()
+    if not ver:
+        return ""
+    out = [f"application: {d.get('name') or d.get('app') or app}", f'version: "{ver}"']
+    if (urls := doc_urls(system, app)):
+        out.append("documentation:")
+        out += [f"  - {u}" for u in urls]
+    if (note := syntax_note(app)):
+        out.append(f"syntax_note: {note}")
+    return "\n".join(out)
+
+
+def syntax_note(app: str) -> str:
+    """A format rule the judge would otherwise get wrong, or "".
+
+    MEASURED NEED, not a precaution. Judging GROMACS answers, the judge marked `comm_mode`,
+    `cutoff_scheme`, `coulomb_modifier`, `nstxout_compressed`, `refcoord_scaling`,
+    `constraint_algorithm`, `lincs_order`, `lincs_iter`, `lincs_warnangle` and `comm_grps` as
+    invented keywords, writing in its evidence that "GROMACS 2024 uses hyphenated option
+    names". All ten are valid: .mdp treats `-` and `_` as the same character. The deterministic
+    parser, which knows this, found only the two tokens genuinely absent. Ten of twelve flagged
+    tokens in those cells were wrong, and `no_invented_keywords` is FATAL.
+
+    Sourced from `audit.grammar_check.SEPARATOR_INSENSITIVE` so the judge and the parser cannot
+    drift apart -- a second hand-written copy of the rule is how the two came to disagree in
+    the first place.
+    """
+    try:
+        from audit.grammar_check import SEPARATOR_INSENSITIVE
+    except Exception:
+        return ""
+    if app in SEPARATOR_INSENSITIVE:
+        return ("hyphen and underscore are INTERCHANGEABLE in this format — `cutoff-scheme` "
+                "and `cutoff_scheme` are the same key. Never mark a keyword invented for its "
+                "separator style. They are NOT ignored: `pmeorder` is a different, "
+                "nonexistent key from `pme-order`.")
+    return ""
+
+
+def doc_urls(system: str, app: str) -> list[str]:
+    """Documentation URLs pinned to the installed release, or [].
+
+    The catalog's version string is not always a release the docs publish: GROMACS on sirius and
+    polaris records the SERIES "2024", and manual.gromacs.org/2024/ is a 404 while 2024.0 is a
+    200. So an ambiguous string resolves through the vendored release list to its EARLIEST
+    member — the weakest claim consistent with what the catalog says. Where nothing resolves,
+    return [] rather than guess a URL; a 404 in a prompt is worse than silence, because it
+    invites the model to supply what it "remembers" from a page that does not exist.
+    """
+    if app not in DOC_URLS:
+        return []
+    ver = str((app_yaml(system, app) or {}).get("version") or "").strip()
+    if not ver:
+        return []
+    rel = ver
+    try:
+        from audit.grammar_check import release_position
+        import yaml as _yaml
+        f = ROOT / "data" / "grammars" / f"{app}_versions.yaml"
+        if f.exists():
+            lo, _hi, conf = release_position(app, ver)
+            names = (_yaml.safe_load(f.read_text()).get("installed_versions_in_catalog") or [])
+            if lo is not None and conf in ("exact", "prefix") and lo < len(names):
+                rel = str(names[lo])
+    except Exception:
+        pass
+    return [t.format(rel=rel) for t in DOC_URLS[app]]
+
+
 def _clip(text: str, budget: int) -> str:
     """Clip to `budget` characters on a word boundary, never mid-word.
 
@@ -203,6 +412,47 @@ def installed(system: str, *, capability: str = "bool") -> str:
             line += f"  [{tag}]"
         names.append(line)
     return "\n".join(names)
+
+
+def anchors_for(subtask: str, pool=None) -> list:
+    """The anchors this subtask can actually be asked about.
+
+    Three subtasks need only a catalog entry and their system's hardware/queues, which all 36
+    verified anchors have. Input preparation additionally needs a FORMAT CONTRACT and declared
+    input files: without the contract the prompt cannot state what the file must contain, and
+    `INP.common.mandatory_sections_present` then grades against a requirement never supplied.
+    24 of 36 qualify, so the corpus is 36/36/36/24 = 132, not 4 x 36.
+
+    Derived, never hardcoded. A hardcoded list silently goes stale the moment a contract is
+    added, and this repo has already lost months to a catalog file that stopped being read.
+    """
+    pool = list(ANCHORS if pool is None else pool)
+    if subtask != "Input preparation":
+        return pool
+    import yaml as _yaml
+    fc = ROOT / "judge" / "skills" / "format_contracts.yaml"
+    contracts = (_yaml.safe_load(fc.read_text()) or {}).get("contracts", {}) if fc.exists() else {}
+    # THE SPARSE ANCHORS ARE KEPT ON PURPOSE. Filtering on "has a contract" alone drops
+    # pytorch@sophia and vllm@perlmutter, which task_spec.py:497-501 designates as the placebo
+    # stratum: "deliberately sparse entries, there to bound how much of any augmentation effect
+    # comes from context that says nothing". Their missing contract IS the point. Without them
+    # there is nothing separating "the prompt gained text" from "the prompt gained information"
+    # -- the distinction four of this corpus's experiments turned on. So an anchor qualifies if
+    # it declares input files AND (has a contract OR is in the stratified SUBSET). 24 + 2 = 26.
+    # A SUBSET anchor qualifies unconditionally. pytorch@sophia declares neither
+    # `required_inputs` nor `input_files` and vllm@perlmutter declares `required_inputs: []` --
+    # that emptiness is exactly what makes them the placebo stratum, so testing for declared
+    # inputs excludes them for the very property they were chosen for. Everything outside
+    # SUBSET must earn its place with a contract AND declared inputs. 24 + 2 = 26.
+    keep = []
+    for dom, app, sysn in pool:
+        if (dom, app, sysn) in SUBSET:
+            keep.append((dom, app, sysn))
+            continue
+        d = app_yaml(sysn, app) or {}
+        if app in contracts and (d.get("required_inputs") or d.get("input_files")):
+            keep.append((dom, app, sysn))
+    return keep
 
 
 def perf(system: str, app: str) -> dict:
@@ -764,6 +1014,9 @@ def main() -> int:
     ap.add_argument("--subset", action="store_true",
                     help="the 10 stratified anchors only (40 samples)")
     ap.add_argument("--out", help="write elsewhere than samples.jsonl")
+    ap.add_argument("--no-restructure", action="store_true",
+                    help="emit the generator's raw section order for Input "
+                         "preparation instead of the normalised structure")
     args = ap.parse_args()
     global OUT
     if args.out:
@@ -776,12 +1029,16 @@ def main() -> int:
     jobs = []
     for st, spec in subs.items():
         pool = [v for v in VARIATIONS if v not in spec.get("skip_variations", [])]
-        for i, (dom, app, sysn) in enumerate(anchors):
+        # Per-subtask anchor set: Input preparation needs a format contract, the others do not.
+        st_anchors = anchors_for(st, anchors)
+        for i, (dom, app, sysn) in enumerate(st_anchors):
             # offset per subtask so the same anchor gets a different situation at each stage
             jobs.append((st, spec, dom, app, sysn,
                          pool[(i + 3 * spec["order"]) % len(pool)]))
-    print(f"{len(jobs)} samples ({len(subs)} subtasks x {len(anchors)} anchors), "
-          f"{args.workers} workers, up to {MAX_RETRIES} retries on leakage")
+    per = {st: len(anchors_for(st, anchors)) for st in subs}
+    print(f"{len(jobs)} samples across {len(subs)} subtasks "
+          + "(" + ", ".join(f"{k.split()[0]} {v}" for k, v in per.items()) + "), "
+          + f"{args.workers} workers, up to {MAX_RETRIES} retries on leakage")
 
     done = {}
     if OUT.exists():
@@ -795,6 +1052,9 @@ def main() -> int:
         print("all samples present — delete the file to regenerate")
         return show(3)
 
+    restructure = not args.no_restructure
+    print(f"  Input-prep structure: "
+          f"{'normalised (restructured)' if restructure else 'generator raw'}")
     lock, t0 = threading.Lock(), time.perf_counter()
     results, retried, failed = [], 0, []
 
@@ -866,6 +1126,24 @@ def main() -> int:
             (st, spec, dom, app, sysn, var), r, bad = fut.result()
             if not r["prompt"]:
                 bad = ["<empty>"]
+            # STRUCTURE NORMALISATION. The generator runs at temperature 1.0 and emits a
+            # different section order per anchor -- three Input-prep prompts had no worked
+            # example heading it recognised, two had no Instructions or Output. Re-emitting
+            # deterministically gives every anchor the same skeleton and replaces the
+            # ambiguous "Every file you write must contain the sections named under Input file
+            # format" (present in 8 of 10, and its keys belong to ONE file type) with per-file
+            # requirements. It is a transform of what the generator produced, not a second
+            # generation pass, so it adds no sampling noise. Imported lazily: arm_restruct
+            # imports from this module.
+            if restructure and st == "Input preparation" and r["prompt"] and not bad:
+                from benchmark.arm_restruct import build as _restructure
+                _new = _restructure({"prompt": r["prompt"], "app": app, "system": sysn,
+                                     "subtask": st})
+                if _new:
+                    r = {**r, "prompt": _new}
+                else:
+                    print(f"  [warn] restructure could not parse {app}@{sysn}; "
+                          f"kept the generated form", flush=True)
             with lock:
                 if bad:
                     failed.append((st, dom, bad))

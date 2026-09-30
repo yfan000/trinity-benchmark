@@ -20,7 +20,7 @@ GRADED_UNDER = "r27"               # what the shipped grades were produced under
 # than showing a bare em dash, so a reader is not left wondering why a rule has no severity.
 RETIRED = {"INP.common.not_copied_from_example": "removed in r28"}
 
-CORPUS = ROOT / "data" / "corpus" / "v8"
+CORPUS = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 OUT = ROOT / "examples"
 SLUG = {"Software selection": "software_selection", "Input preparation": "input_preparation",
         "Resource selection": "resource_selection", "Batch job creation": "batch_job_creation"}

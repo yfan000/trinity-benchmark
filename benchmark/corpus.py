@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT))
 
 from benchmark._run_base import max_tokens_for  # noqa: E402
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 
 
 def sha256(path: Path) -> str:

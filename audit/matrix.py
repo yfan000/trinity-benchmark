@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import collections
 import json
+import os as _os
 import re
 import sys
 from pathlib import Path
@@ -39,7 +40,8 @@ from judge.grade import derive_scores
 from judge.skills.loader import load as load_skill
 
 ROOT = Path(__file__).resolve().parent.parent
-CORPUS = ROOT / "data" / "corpus" / "v8"
+CORPUS = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
+_CV = _os.environ.get("TRINITY_CORPUS", "v8")
 GRADED_UNDER = "r27"                       # what the shipped grade files were produced under
 SUBTASKS = ["Software selection", "Input preparation",
             "Resource selection", "Batch job creation"]
@@ -61,7 +63,7 @@ def rule_classes() -> dict[str, str]:
 
 def _grade_files(arm: str, judge: str, rubric: str, mode: str, runs: int) -> list[Path]:
     tag = "__SKILLMODE" if mode == "skill" else ""
-    return [CORPUS / f"grades_v8{arm}__{judge}__{rubric}{tag}__run{i}.jsonl"
+    return [CORPUS / f"grades_{_CV}{arm}__{judge}__{rubric}{tag}__run{i}.jsonl"
             for i in range(1, runs + 1)]
 
 

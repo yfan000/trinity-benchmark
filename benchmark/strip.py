@@ -46,7 +46,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 SRC = TRIN / "samples_v8base.jsonl"
 
 # Heading names the generator emits, in the three styles it uses: "## Name", "**Name:**", "Name:".

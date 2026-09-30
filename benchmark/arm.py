@@ -37,7 +37,7 @@ from benchmark.generate import (format_contract, system_context,  # noqa: E402
                                      input_scaling, leaks)
 from benchmark.task_spec import SUBTASKS  # noqa: E402
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 ARM_SUBTASK = "Input preparation"
 
 CLAUSE = ("Every file you write must contain the sections named under Input file format "

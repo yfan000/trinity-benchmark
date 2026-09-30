@@ -42,7 +42,7 @@ from math import comb
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CORPUS = ROOT / "data" / "corpus" / "v8"
+CORPUS = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 
 ARMS = ("base", "fieldbool", "fieldprose", "contract")
 PRIMARY = "SOFT.common.claims_true_to_catalog"

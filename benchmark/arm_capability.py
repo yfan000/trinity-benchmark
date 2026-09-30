@@ -52,7 +52,7 @@ sys.path.insert(0, str(ROOT))
 
 from benchmark.generate import app_yaml, CATALOG  # noqa: E402
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 ARM_SUBTASK = "Software selection"
 
 # Appended to the Instructions section, never inserted into the catalog listing: the contract is

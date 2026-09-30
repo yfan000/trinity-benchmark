@@ -24,7 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from audit.matrix import GRADED_UNDER, replay, rule_classes         # noqa: E402
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 RUBRIC = "r28"
 SUBTASKS = ["Software selection", "Input preparation", "Resource selection", "Batch job creation"]
 LABEL = {"bare": "bare<br><span>no catalog, no example</span>",

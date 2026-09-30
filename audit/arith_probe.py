@@ -29,7 +29,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CORPUS = ROOT / "data" / "corpus" / "v8"
+CORPUS = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 RULE = "INP.common.values_match_physical_system"
 AVOGADRO = 6.02214076e23
 AMU_PER_ELECTRON_MASS = 1822.888486         # QMCPACK masses are in electron masses

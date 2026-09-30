@@ -38,7 +38,7 @@ from judge.client import JudgeError  # noqa: E402
 from judge.checks import cache_get  # noqa: E402
 from judge.grade import judge_one, judge_one_skill  # noqa: E402
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 
 
 def cell_path(corpus: str, judge: str, rubric: str, run: int, mode: str = "hybrid") -> Path:

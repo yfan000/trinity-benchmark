@@ -36,7 +36,7 @@ from benchmark._run_base import ask, MODELS  # noqa: E402
 from benchmark.generate import grading_key, physical_system  # noqa: E402
 from benchmark.task_spec import SUBTASKS  # noqa: E402
 
-TRIN = ROOT / "data" / "corpus" / "v8"
+TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 VER = os.environ.get("TRINITY_VER", "v2")
 SAMPLES = TRIN / f"samples_{VER}.jsonl"
 ANSWERS = TRIN / f"answers_{VER}.jsonl"
