@@ -71,9 +71,10 @@ CONTRACTS = (yaml.safe_load(_FC.read_text()) or {}).get("contracts", {}) if _FC.
 SEC = re.compile(r"(?m)^(?:##[ \t]*(?P<a>[A-Za-z][^\n]{0,70})|"
                  r"\*\*(?P<b>[A-Za-z][^\n*]{0,44}?):?\*\*[ \t]*[^\n]*)$")
 
-# Extensions that carry bulk numeric data a one-line workload description cannot specify.
-# Used only to decide whether the coordinate clause applies, never to name a file.
-BULK_DATA = {".gro", ".pdb", ".xyz", ".cif", ".re2", ".data", ".fasta", ".fa", ".inpcrd", ".rst"}
+# Imported, never redefined. benchmark.generate owns this classification because it now drives
+# the WRITE / DO-NOT-WRITE split in _file_plan, not just prompt wording. A second copy here is
+# how the judge and the checker came to disagree about GROMACS separators.
+from benchmark.generate import BULK_DATA  # noqa: E402
 
 
 def pick(sec: dict, *names: str) -> str:
@@ -113,10 +114,36 @@ def _h(title: str, style: str) -> str:
     return f"## {title}" if style == "##" else f"**{title}:**"
 
 
+# Where the "do not write these" half of the section begins. Everything before it is what the
+# model is asked to produce.
+_DONT = re.compile(r"(?im)^\s*(?:DO\s*NOT\s+write|Do not write|Never write)\b")
+
+
 def _writable(sec: dict) -> list[str]:
-    """Extensions the prompt tells the model to WRITE, read from its own text."""
-    m = re.search(r"WRITE these[^\n:]*:([^\n]*)", sec.get("Required input files", ""))
-    return re.findall(r"`([^`]+)`", m.group(1)) if m else []
+    """Extensions the prompt tells the model to WRITE, read from its own text.
+
+    This matched `WRITE these ...:` and took only the REST OF THAT LINE. It found nothing in
+    v9, where the generator writes the lead-in and then lists the files beneath it:
+
+        Write these three files, one fenced code block each (filenames are yours to choose):
+          - `.mdp` - ...
+          - `.gro` - ...
+
+    and varies the lead-in ("Write these three files", "You must WRITE this file"). Returning
+    [] meant the bulk-data clause -- the one that makes "this coordinate file cannot be built
+    from the information given" a legitimate answer -- never reached a single prompt. All four
+    models then declined to fabricate 92,224 atom coordinates, which is correct, and all four
+    were failed under mandatory_sections_present for not producing the file.
+
+    Scan the whole section up to the "DO NOT write" half instead, and take every backticked
+    extension in it.
+    """
+    body = sec.get("Required input files", "")
+    if not body:
+        return []
+    m = _DONT.search(body)
+    head = body[:m.start()] if m else body
+    return [x for x in re.findall(r"`([^`]+)`", head) if x.startswith(".")]
 
 
 # Imported, never redefined: audit.grammar_check is the single source for which formats treat
@@ -178,11 +205,24 @@ def build(row: dict) -> str | None:
                  "checks and semantic scientific checks. A syntactically invalid file is "
                  "incorrect even if its intended meaning is reasonable.\n")
 
-    truth = [f"For all {name} syntax, the authoritative source is {vtag}"
-             + (" as documented at:" if urls else ".")]
-    truth += [f"  {u}" for u in urls]
-    truth.append("Do not infer syntax from memory, and do not carry syntax over from another "
-                 "version of this application or from a different application.")
+    # "DO NOT INFER FROM MEMORY" IS ONLY COHERENT WHEN SOMETHING IS CITED. 14 of 26 v9
+    # Input-prep prompts named an authority they did not link -- PyTorch's is a git hash
+    # (2.5.0a0+gita8d6afb) with no published docs at all -- and then forbade the only source
+    # the model had. NAMD was the extreme: three keywords supplied for a ~30-directive
+    # language, no URL, memory prohibited, and no compliant answer possible. Where nothing is
+    # cited, ask for the behaviour actually wanted -- omit or flag what you cannot stand
+    # behind -- instead of prohibiting the only thing available.
+    if urls:
+        truth = [f"For all {name} syntax, the authoritative source is {vtag} as documented at:"]
+        truth += [f"  {u}" for u in urls]
+        truth.append("Do not infer syntax from memory, and do not carry syntax over from "
+                     "another version of this application or from a different application.")
+    else:
+        truth = [f"Target release: {vtag}. No documentation is supplied with this task.",
+                 "Write for that release using what you know of the format. Do not carry "
+                 "syntax over from a different application, or from a release you know "
+                 "differs. Where you cannot be confident a keyword exists in this release, "
+                 "omit it or name it as unverified rather than guessing a plausible spelling."]
     if "Worked example" in sec or "Worked Example" in sec:
         truth.append("The worked example below is illustrative only. It is NOT an authoritative "
                      "keyword list. Where the example and the documented syntax for "
@@ -201,6 +241,9 @@ def build(row: dict) -> str | None:
                   "file type only. Do not carry a requirement from one file type into another.\n"
                   + pick(sec, "Input file format"))
     if bulk:
+        # BACKSTOP ONLY. _file_plan now moves bulk-data extensions to the DO-NOT-WRITE side,
+        # so this fires only if an anchor still asks for one. Kept because the reclassification
+        # is driven by the catalog and a new app could slip through.
         fr.append("\nBulk-data files (" + ", ".join(f"`{e}`" for e in bulk) + "): do NOT invent, "
                   "approximate or fabricate coordinates, atom positions, or any other bulk "
                   "numeric array the workload description does not supply. Write such a file "
@@ -228,6 +271,39 @@ def build(row: dict) -> str | None:
                "9. Never use `...`, `TBD`, `omitted for brevity` or any similar placeholder in "
                "a file whose contents are required to be complete.\n"
                f"{_counter_example(app)}\n")
+
+    # SCOPE CONSTRAINTS SURVIVE THE REWRITE. The Instructions section is replaced wholesale by
+    # HARD SYNTAX RULES, which is right for its lettered items (a)-(d) -- they say the same
+    # things -- but WRONG for the scoping sentences, which nothing else carries. "Do NOT write
+    # a job script or scheduler directives" appeared in 8 of 10 v8 Input-prep prompts and in
+    # 1 of 26 after the rewrite. Measured cost on pytorch@sophia: two of four models wrote a
+    # job script, used Slurm directives on a PBS Pro machine, and were marked violated under
+    # no_invented_keywords -- a Batch-job-creation error scored as Input-preparation syntax,
+    # caused by removing the sentence that keeps the subtasks apart.
+    #
+    # Carried by exclusion, not by pattern-matching one sentence: keep every Instructions line
+    # that is not a lettered item, not the lead sentence, and not the file-format line that
+    # FILE REQUIREMENTS already replaces.
+    # Extracted by SENTENCE, not by line. The constraint is usually appended to the lead
+    # sentence ("...write out each file in full. Do NOT write a job script or scheduler
+    # directives - input files only.") and on some anchors the whole Instructions block sits
+    # on the heading line, so any line-level filter drops it. Line-based carry preserved it on
+    # 3 of 8 prompts; sentence-based finds it wherever the generator put it.
+    scope = []
+    for m in re.finditer(r"[^.\n]*\b(?:job script|scheduler directive)[^.\n]*\.", p):
+        t = " ".join(m.group(0).split()).lstrip("-* ")
+        if t and t not in scope:
+            scope.append(t)
+    for ln in pick(sec, "Instructions").splitlines():
+        t = ln.strip()
+        if not t or re.match(r"^[-*\s]*\**\(?[a-z]\)", t):
+            continue
+        if t.lower().startswith(("determine the", "every file you write must contain the sections")):
+            continue
+        if not any(k in t.lower() for k in ("job script", "scheduler directive")) and t not in scope:
+            scope.append(t)
+    if scope:
+        out.append(f"{_h('SCOPE', st)}\n" + "\n".join(scope) + "\n")
 
     out.append(f"{_h('CROSS-FILE CONSISTENCY', st)}\n"
                "Check before answering:\n"

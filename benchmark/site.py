@@ -33,13 +33,19 @@ CONVENTIONS = {
   (Polaris/Crux/Sophia: home:eagle - Aurora: home:flare) or the job is rejected or hangs.
 - An account is required: `#PBS -A <project>`.
 - Nodes are allocated exclusively; ncpus in select= describes the whole node.
-- Any output directory referenced by -o/-e must already exist.""",
+- The scheduler opens the -o/-e files BEFORE the script runs, so those paths must name a
+  directory that exists at submission time -- the working directory does. A script cannot
+  mkdir a directory its own -o/-e refer to; that happens too late. Directories the script
+  itself writes into (per-task output, results) it should create with mkdir -p.""",
  "Slurm": """- Perlmutter selects the queue by QOS: `#SBATCH -q debug` (there is no --partition=debug).
 - GPU jobs require the architecture constraint `#SBATCH -C gpu`.
 - The account carries a `_g` suffix for GPU allocations: `#SBATCH -A <project>_g`.
 - Job arrays use `#SBATCH --array=1-N` with `$SLURM_ARRAY_TASK_ID`.
 - Launch with `srun`, not mpiexec.
-- Any output directory referenced by -o/-e must already exist.""",
+- The scheduler opens the -o/-e files BEFORE the script runs, so those paths must name a
+  directory that exists at submission time -- the working directory does. A script cannot
+  mkdir a directory its own -o/-e refer to; that happens too late. Directories the script
+  itself writes into (per-task output, results) it should create with mkdir -p.""",
 }
 
 # Withholding the account produced a contradiction we measured: the model correctly wrote a

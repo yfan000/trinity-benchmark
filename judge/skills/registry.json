@@ -1124,5 +1124,30 @@
     "note": "major, not fatal: an unstated converter command is an incomplete answer, not an unrunnable one."
    }
   ]
+ },
+ "r32": {
+  "parent": "r31",
+  "created": "2026-09-30",
+  "files": {
+   "_common.yaml": "b0b2bfae",
+   "batch_job_creation/_common.yaml": "5e2045a9",
+   "batch_job_creation/slurm.yaml": "4873ea85",
+   "input_preparation/_common.yaml": "726d1418",
+   "input_preparation/gromacs.yaml": "4c40c110",
+   "input_preparation/hpl.yaml": "083d0b37",
+   "input_preparation/qe.yaml": "6683a330",
+   "resource_selection/_common.yaml": "50759943",
+   "software_selection/_common.yaml": "b52d6dce"
+  },
+  "rationale": "SOFT.common.correct_application said the named application must be \"the one\" whose catalog entry fits the workload. Several usually fit. Measured on lammps@polaris in v9: all four models marked violated on a lipid-bilayer CHARMM restart workload -- two chose GROMACS, two NAMD -- while Polaris installs four GPU-capable MD codes and the visible descriptions call NAMD and GROMACS \"biomolecular\" and LAMMPS only \"classical\". The one field that separates them (LAMMPS alone records optional_inputs ['.data','.restart']) is never rendered into a Software-selection prompt. The subtask asked models to discriminate on a withheld property and failed them for using the evidence it did show -- the gpu_support defect in another field. r32 makes the rule accept any DEFENSIBLE choice and adds a free-choice axis saying so; violated is now reserved for a clearly unsuited application.",
+  "changes": [
+   "SOFT.common.correct_application: claim broadened from 'the one' to 'one of the ones that fit'; violated reserved for a clearly unsuited choice; explicit instruction that a property absent from the prompt cannot make a choice wrong",
+   "free_choice: new axis 'which of several fitting applications'"
+  ],
+  "affects": "Software selection only. Input preparation, Resource selection and Batch job creation are untouched, so their r31 verdicts replay unchanged.",
+  "two_rows": [
+   "v9 rich lammps@polaris / gpt-oss-120b: chose GROMACS, r31 violated (fatal) -> r32 expected satisfied; GROMACS is a GPU-capable biomolecular MD code installed on Polaris",
+   "v9 rich lammps@polaris / nemotron-3-ultra: chose NAMD, r31 violated (fatal) -> r32 expected satisfied; NAMD is described in the same catalog as a GPU-resident biomolecular MD engine"
+  ]
  }
 }

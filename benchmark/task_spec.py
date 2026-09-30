@@ -360,7 +360,23 @@ EXTRA_RULES = {
         # anyway. So the order is inverted here: size the work first, then pick a queue that
         # admits it, and treat a failed check as something to fix rather than to report.
         "  (a) CHOOSE A LEGAL QUEUE. Work in this order, and show each step:\n"
-        "        1. size the work and derive the walltime you actually need;\n"
+        # "DERIVE THE WALLTIME YOU ACTUALLY NEED" IS UNSATISFIABLE, by this file's own account
+        # a few lines below: the prompts supply problem SIZE but never a RATE. A runtime
+        # cannot be derived from size alone, so a model told to derive one reaches for a
+        # rate it half-remembers. Measured: 6 of 144 Resource-selection cells violated
+        # no_fabricated_evidence -- "Published NAMD ApoA1 benchmarks report ~1.8 ns/day on
+        # one A100" (real knowledge, honestly attributed, still fires on "report") and
+        # "From a series of test runs on Crux ... finishes in ~20 min" (invented outright).
+        # Same shape as NAMD's "do not infer syntax from memory" with no syntax supplied:
+        # an instruction that cannot be followed produces the behaviour it forbids. Ask for
+        # what IS derivable -- a planning walltime, named as such.
+        "        1. size the work. No runtime or throughput figure appears anywhere in "
+        "this prompt, so the time this workload actually takes cannot be derived from it. "
+        "Choose a planning walltime and label it a planning choice, not a prediction: say "
+        "what you assumed, what margin you added, and that the true runtime is unknown "
+        "from the supplied evidence. Do not bring in a rate from outside this prompt -- no "
+        "published benchmark, no remembered ns/day or steps/s, no figure from another "
+        "machine -- and describe no number as measured, observed or reported;\n"
         "        2. go through the supplied queue table and eliminate every queue whose "
         "maximum walltime is below that figure, or whose node range excludes your node "
         "count, naming for each the limit that rules it out;\n"
@@ -370,7 +386,7 @@ EXTRA_RULES = {
         "table is fine.\n"
         "      Every one of those three lines must read PASS. If any reads FAIL, the answer "
         "is not finished: change the node count, cut the walltime, or move to a queue that "
-        "admits the request, then redo the check. A request that breaches any limit is "
+        "admits the request, then redo the check. Cutting the planning walltime to fit a queue is legitimate and should be stated as such; it does not make the work finish sooner and must never be presented as the runtime the work will take. A request that breaches any limit is "
         "rejected by the scheduler at submission and is worth nothing, however well reasoned "
         "— never present one as the answer, and never round a walltime up past the cap;\n"
         "  (b) take ranks-per-node and GPUs-per-rank from the supplied application defaults, "
@@ -380,7 +396,12 @@ EXTRA_RULES = {
         # problem SIZE but never a RATE, so DERIVED was unreachable, and 8 of 9 firings of the
         # rule enforcing it were models picking the impossible branch. Asking for a label with
         # one valid option manufactures a failure mode.
-        "  (c) do not claim a timing or throughput figure was measured or observed when the "
+        "  (c) every performance number must be traceable to this prompt. Atom and step "
+        "counts, timestep, node and GPU counts, queue limits and the supplied scaling "
+        "notes are all fair to use and to compute with; a runtime, throughput, ns/day "
+        "or steps/s figure is not supplied and must not be introduced from anywhere "
+        "else, however attributed. Do not claim a figure was measured or observed when "
+        "the "
         "prompt supplies none; state plainly what you assumed and what margin you added;\n"
         "  (d) honour any scaling guidance supplied with the application, or say why it does "
         "not apply to this run;\n"
@@ -393,10 +414,21 @@ EXTRA_RULES = {
         "  (a) request resources in exactly the form the supplied site conventions and worked "
         "example demonstrate, including every element they show, and add no per-chunk "
         "resource they omit, since nodes on these systems are allocated exclusively;\n"
-        "  (b) include the full boilerplate: a job-name directive, output and error "
-        "directives pointing at concrete paths under the stated working directory, an "
-        "explicit change into that directory using the scheduler's own variable rather than a "
-        "hardcoded path, and creation of any directory those paths reference."),
+        # "CREATION OF ANY DIRECTORY THOSE PATHS REFERENCE" WAS UNSATISFIABLE for the -o/-e
+        # paths it named: the scheduler opens those files before the script runs, so a
+        # mkdir in the script body is always too late. Paired with the site convention
+        # "any output directory referenced by -o/-e must already exist", the two
+        # instructions could not both be met. Worst on array jobs, where per-index -o/-e
+        # paths would each need a directory that nothing can have created yet.
+        # Ask for what is actually correct: point -o/-e at a directory that exists
+        # (the working directory), and mkdir only what the script itself writes into.
+        "  (b) include the full boilerplate: a job-name directive; output and error "
+        "directives pointing at concrete paths in a directory that already exists at "
+        "submission time -- the stated working directory does -- since the scheduler "
+        "opens those files before the script runs and a mkdir in the script body comes "
+        "too late for them; an explicit change into the working directory using the "
+        "scheduler's own variable rather than a hardcoded path; and mkdir -p for any "
+        "directory the script itself writes into."),
 
     # Software selection had NO entry here until now, and the paragraph above explains why:
     # v3's version of exactly this instruction regressed wrong-application picks 2/30 -> 6/28

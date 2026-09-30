@@ -194,7 +194,8 @@ DOC_URLS = {
                 "https://manual.gromacs.org/{rel}/user-guide/mdp-options.html"],
     "qmcpack": ["https://qmcpack.readthedocs.io/en/{rel}/"],
     "qe":      ["https://gitlab.com/QEF/q-e/-/raw/qe-{rel}/PW/Doc/INPUT_PW.def"],
-    "nekrs":   ["https://github.com/Nek5000/nekRS/blob/{rel}/doc/parHelp.txt"],
+    # nekRS tags releases as `v23.0`; a bare `23.0` 404s. `master`/`next` take no prefix.
+    "nekrs":   ["https://github.com/Nek5000/nekRS/blob/{relv}/doc/parHelp.txt"],
 }
 
 
@@ -343,7 +344,28 @@ def doc_urls(system: str, app: str) -> list[str]:
                 rel = str(names[lo])
     except Exception:
         pass
-    return [t.format(rel=rel) for t in DOC_URLS[app]]
+    # `relv` is the tag spelling: numeric releases take a leading `v`, branches do not.
+    relv = f"v{rel}" if rel[:1].isdigit() else rel
+    urls = [t.format(rel=rel, relv=relv) for t in DOC_URLS[app]]
+    return [u for u in urls if u not in DEAD_DOC_URLS] or []
+
+
+# URLs the templates produce that DO NOT EXIST, checked with curl on 2026-09-30. Emitting a
+# 404 as "the authoritative source" is worse than emitting nothing: the prompt asserts an
+# authority the model cannot consult and would not find if it could.
+#
+# Both were found by reading a prompt, not by testing. `qmcpack.readthedocs.io/en/v4.2.0/`
+# 404s while v4.0.0 resolves -- I verified the template against aurora (v4.0.0) when I wrote
+# it and never checked perlmutter, sirius or sophia, which all install v4.2.0. nekRS's tag is
+# `v23.0`, not `23.0`, so every v23 install linked a dead page; that is the SAME prompt whose
+# section list was also wrong for v23.
+#
+# The nekRS case is repaired by fixing the template (below). QMCPACK v4.2.0 has no published
+# docs at any spelling tried (v4.2, 4.2.0, stable all 404), so that URL is dropped and those
+# prompts simply carry no documentation line.
+DEAD_DOC_URLS = {
+    "https://qmcpack.readthedocs.io/en/v4.2.0/",
+}
 
 
 def _clip(text: str, budget: int) -> str:
@@ -446,6 +468,8 @@ def anchors_for(subtask: str, pool=None) -> list:
     # SUBSET must earn its place with a contract AND declared inputs. 24 + 2 = 26.
     keep = []
     for dom, app, sysn in pool:
+        if not _has_syntax_source(app, sysn):
+            continue
         if (dom, app, sysn) in SUBSET:
             keep.append((dom, app, sysn))
             continue
@@ -453,6 +477,39 @@ def anchors_for(subtask: str, pool=None) -> list:
         if app in contracts and (d.get("required_inputs") or d.get("input_files")):
             keep.append((dom, app, sysn))
     return keep
+
+
+def _has_syntax_source(app: str, system: str) -> bool:
+    """Can this anchor's prompt show the model ANY of the syntax it will be graded on?
+
+    An Input-prep prompt states "the authoritative source is <app> <version>" and then "do not
+    infer syntax from memory". That instruction is only coherent when the prompt actually
+    supplies or cites the syntax. Three things can do so: a worked example, a version-pinned
+    documentation URL, or a vendored grammar behind the format contract.
+
+    namd@polaris and cp2k@aurora had NONE of the three. NAMD's prompt gave three keywords
+    (coordinates, structure, parameters) for a config language needing ~30, cited no URL, and
+    forbade the only remaining source -- so no compliant answer existed. All four models then
+    took a FATAL no_invented_keywords verdict, and their errors were plainly degraded recall
+    rather than invention: `langvin` for `langevin`, `velFreq` for `velDcdFreq`, `steps` for
+    `run`. One model used every real keyword and failed on Tcl comment syntax (`;`), under a
+    rule named no_invented_keywords.
+
+    Scoring an impossible instruction measures the prompt. An anchor that cannot show its own
+    syntax does not belong in this subtask until one of the three is supplied -- adding a
+    worked example is enough, and is the cheapest of the three.
+    """
+    if app in GRAMMARS_WITH_VENDORED_REFERENCE:
+        return True
+    if (ROOT / "data" / "worked_examples" / f"{app}.txt").exists():
+        return True
+    try:
+        return bool(doc_urls(system, app))
+    except Exception:
+        return False
+
+
+GRAMMARS_WITH_VENDORED_REFERENCE = {"nekrs", "qe", "gromacs"}
 
 
 def perf(system: str, app: str) -> dict:
@@ -548,8 +605,22 @@ def prior_block(subtask: str, system: str, app: str, name: str) -> str:
         # ("HPL.dat"). Prepending the stem to both turned HPL.dat into "runHPL.dat" — a name
         # xhpl can never read, since it requires exactly HPL.dat in the working directory.
         # The prompt then described an input the application cannot open.
-        def name(e: str) -> str:
-            return f"{stem}{e}" if str(e).startswith(".") else str(e)
+        def name(e) -> str:
+            # A catalog entry is an EXTENSION (".par"), a GLOB ("*.i") or a full FILENAME
+            # ("HPL.dat"). The glob case fell through unchanged, so the prompt told the model
+            # that Input preparation produced "*.i in the working directory" -- no name at
+            # all. The launch form then said "substitute the correct input filename", and all
+            # four models used the only concrete string on offer: the catalog's own `input.i`.
+            # Resolve a glob the same way an extension is resolved.
+            raw = str(getattr(e, "raw", e))
+            if raw.startswith("."):
+                return f"{stem}{raw}"
+            if "*" in raw or "?" in raw:
+                # `req` holds raw catalog strings, not FileSpec objects, so the extension has
+                # to come out of the glob itself -- "*.i" -> ".i".
+                ext = raw[raw.rfind("."):] if "." in raw else ""
+                return f"{stem}{ext}" if ext else raw
+            return raw
 
         if req and ALTERNATIVES.get(app, False):
             files = f"{name(req[0])} (any of {', '.join(req)} is equivalent)"
@@ -642,7 +713,29 @@ def _file_plan(system: str, app: str):
     if srcs and not write:
         write = [catalog.filespec(x) for x in srcs]
         optional = [f for f in optional if str(f) not in set(srcs)]
+    # BULK-DATA FILES ARE TOOLCHAIN-PRODUCED, NOT HAND-AUTHORED. A .gro for a solvated
+    # 92,224-atom system is one coordinate record per atom, produced by
+    # `gmx editconf`/`solvate`/`genion` from a PDB structure -- none of which the prompt
+    # supplies. Asking a model to WRITE it leaves two moves, and the rubric punishes both:
+    # fabricate 92k plausible coordinates, or decline and fail all_required_files_present
+    # (FATAL). All four models declined, correctly, and all four failed.
+    #
+    # The benchmark already models this correctly one app over: nekRS's .re2 is a required
+    # input rendered as "built by the toolchain, not written by hand; give the command that
+    # builds it". A solvated .gro belongs in exactly that category, and asking for the build
+    # command is the better test anyway -- it checks whether the model knows the preprocessing
+    # pipeline instead of whether it will bluff 92,224 numbers.
+    bulk = [f for f in write if str(f).lower() in BULK_DATA]
+    if bulk:
+        write = [f for f in write if f not in bulk]
+        compiled = compiled + bulk
     return write, compiled, optional, srcs, c, i
+
+
+# Extensions whose contents are bulk numeric data a workload description cannot specify:
+# coordinates, meshes, structures. Single source for the classification -- benchmark.arm_restruct
+# imports it rather than keeping its own copy.
+BULK_DATA = {".gro", ".pdb", ".xyz", ".cif", ".re2", ".data", ".inpcrd", ".rst", ".h5", ".npz"}
 
 
 def _input_spec(system: str, app: str) -> str:
@@ -677,8 +770,12 @@ def _input_spec(system: str, app: str) -> str:
     dont = []
     if compiled:
         src = " from the files above" if (srcs and write) else ""
-        dont += [f"{f} — built by the toolchain, not written by hand; give the command that "
-                 f"builds it{src}" for f in compiled]
+        dont += [f"{f} — " + ("bulk coordinate/structure data, produced by the "
+                               "preprocessing tools from a starting structure, not written "
+                               "by hand; give the command that generates it"
+                               if str(f).lower() in BULK_DATA else
+                               f"built by the toolchain, not written by hand; give the "
+                               f"command that builds it{src}") for f in compiled]
     if i.authorable_outputs:
         dont.append(", ".join(str(f) for f in i.authorable_outputs)
                     + " — the run produces these")
@@ -689,6 +786,35 @@ def _input_spec(system: str, app: str) -> str:
         out.append("Optional, only if this workload needs them: "
                    + ", ".join(str(f) for f in optional))
     return "\n".join(out)
+
+
+def _placeholder_names(system: str, app: str, cmd: str) -> list[str]:
+    """Filename-looking tokens in the catalog's run_command that match a required extension.
+
+    These are the catalog's smoke-test names, not this workload's files, and they are the only
+    concrete filenames the prompt shows. A model told to "substitute the input file" reaches
+    for them when nothing else is on offer.
+    """
+    i = catalog.inputs(system, app)
+    specs = list(i.required) + list(i.optional)
+    exts = {str(f.ext).lower() for f in specs if f.ext}
+    # A filename the catalog DECLARES is not a placeholder, even though it looks like one.
+    # hacc requires `input.deck` and qmcpack@polaris requires `input.xml` -- kind='filename'
+    # in both cases. Telling a model those must not appear in its answer would forbid the
+    # actual required input, which is the opposite of the bug being fixed.
+    declared = {str(f.raw).lower() for f in specs if f.kind == "filename"}
+    if not exts:
+        return []
+    out = []
+    for tok in re.findall(r"[\w./-]+", cmd):
+        base = tok.split("/")[-1]
+        if "." not in base or base.startswith("."):
+            continue
+        if base.lower() in declared:
+            continue
+        if f".{base.rsplit('.', 1)[1].lower()}" in exts and base not in out:
+            out.append(base)
+    return out
 
 
 def _app_setup(system: str, app: str) -> str:
@@ -720,10 +846,33 @@ def _app_setup(system: str, app: str) -> str:
     if d.get("modules"):
         out.append("modules: " + ", ".join(d["modules"]))
     if d.get("run_command"):
-        out.append("launch command FORM (the filenames and rank counts in it are the catalog's "
-                   "own placeholders from a smoke test — substitute the input file named in the "
-                   "Workload and the resources decided above):")
-        out.append("  " + " ".join(str(d["run_command"]).split()))
+        cmd = " ".join(str(d["run_command"]).split())
+        ph = _placeholder_names(system, app, cmd)
+        # NAME THE PLACEHOLDER. "Substitute the input file named in the Workload" is
+        # unsatisfiable when the Workload does not name one: moose@polaris says only "the `.i`
+        # file already present in the working directory", so the sole concrete string on offer
+        # is the catalog's own `input.i`. Three of four models copied it and were charged
+        # TWICE -- inputs_reachable AND no_placeholders -- for using the only name they had.
+        # (One of those verdicts even reads "All paths ... and input filename are concrete; no
+        # placeholder markers", violated anyway.)
+        #
+        # The catalog records no concrete filename for any of these apps, only extensions, so
+        # there is nothing to substitute IN. Naming the placeholder token makes the
+        # instruction satisfiable either way: replace it with the Workload's name if there is
+        # one, otherwise choose a name and keep it consistent.
+        lead = ("launch command FORM (the rank counts in it are the catalog's own smoke-test "
+                "values — substitute the resources decided above")
+        if ph:
+            lead += (f"; the filename{'s' if len(ph) > 1 else ''} "
+                     + ", ".join(f"`{x}`" for x in ph)
+                     + f" {'are' if len(ph) > 1 else 'is'} a catalog placeholder and must NOT "
+                       "appear in your answer — use the input file named in the Workload, or "
+                       "if the Workload names none, choose a descriptive name and use it "
+                       "consistently throughout")
+        else:
+            lead += "; substitute the input file named in the Workload"
+        out.append(lead + "):")
+        out.append("  " + cmd)
     if d.get("binary"):
         out.append("binary: " + str(d["binary"]))
     return "\n".join(out)
@@ -807,6 +956,60 @@ def _redact(text: str, terms: list[str]) -> str:
     return " ".join(x.strip() for x in keep).strip()
 
 
+def _gram_user_sections(app: str) -> str:
+    """The key this format uses to declare user sections, or "" if it has none."""
+    try:
+        import yaml as _yaml
+        f = ROOT / "data" / "grammars" / f"{app}_par.yaml"
+        if not f.exists():
+            return ""
+        return str((_yaml.safe_load(f.read_text()) or {}).get("user_sections_key") or "")
+    except Exception:
+        return ""
+
+
+def _sections_for_release(system: str, app: str, fallback):
+    """The section list for the INSTALLED release, or the contract's static list.
+
+    format_contracts.yaml's `valid_sections` for nekRS was transcribed from nekrs_par.yaml,
+    whose source ref is `master`. It therefore names [FLUID PRESSURE]/[FLUID VELOCITY] — the
+    post-rename spellings. aurora installs v23, where those sections DO NOT EXIST and the
+    correct names are [PRESSURE]/[VELOCITY]; polaris installs `next`, where the master
+    spellings are right. One static list cannot be correct for both, and the one we shipped
+    was wrong for aurora.
+
+    Measured: on nekrs@aurora the prompt declared "the authoritative source is NekRS v23",
+    linked the v23 doc, then handed the model a master section list and a master worked
+    example. Models followed the prompt and took a FATAL no_invented_keywords violation for
+    it, with the judge correctly observing that v23 uses [VELOCITY]/[PRESSURE]. The same
+    change that removed [PRESSURE]/[VELOCITY] from `expected` as "version-dependent" added
+    this list without version-gating it.
+
+    Returns the static list unchanged where the release cannot be resolved -- being wrong in
+    a new way under uncertainty is not an improvement.
+    """
+    if not fallback:
+        return fallback
+    try:
+        from audit.grammar_check import version_keys
+        import yaml as _yaml
+        rel = version_keys(app, (app_yaml(system, app) or {}).get("version"), "sections")
+        if not rel:
+            return fallback
+        g = _yaml.safe_load((ROOT / "data" / "grammars" / f"{app}_par.yaml").read_text())
+        pats = [p["pattern"] for p in (g.get("section_patterns") or [])]
+    except Exception:
+        return fallback
+    keep = [x for x in fallback if x.strip("[]").lower() in rel]
+    # Pattern-named sections ([SCALAR <name>], [<field> BOOMERAMG]) are templates, not literal
+    # names, so they never appear in a release's section list and must not be dropped by it.
+    keep += [x for x in fallback if "<" in x and x not in keep]
+    extra = [f"[{x.upper()}]" for x in sorted(rel)
+             if x.lower() not in {y.strip("[]").lower() for y in fallback}
+             and not any(ch in x for ch in "<>")]
+    return keep + extra if keep else fallback
+
+
 def format_contract(system: str, app: str) -> str:
     """WHAT MUST BE INSIDE each file. The RICH arm's addition, and only that.
 
@@ -830,7 +1033,8 @@ def format_contract(system: str, app: str) -> str:
                    + ", ".join(c["mandatory"]))
     if c.get("expected"):
         out.append("Usually present, not required: " + ", ".join(c["expected"]))
-    if c.get("valid_sections"):
+    sections = _sections_for_release(system, app, c.get("valid_sections"))
+    if sections:
         # Stated as CLOSED and as a permission, which are two different jobs and both matter.
         #
         # Closed, because the existing contract already names sections and models still invent
@@ -843,9 +1047,22 @@ def format_contract(system: str, app: str) -> str:
         # got worse". A closed list invites a model to write all thirteen sections whether the
         # case needs them or not, which would improve no_invented_keywords and degrade the
         # deck. Hence the second sentence.
-        out.append("Complete set of sections this format defines — there are NO others, and a "
-                   "section not in this list does not exist: "
-                   + ", ".join(c["valid_sections"])
+        # CLOSURE IS QUALIFIED, because the unqualified version was false. nekRS permits
+        # user-declared sections via `userSections = NAME`, which the vendored grammar records
+        # ("userSections = CASEDATA legalises [CASEDATA]") and the worked example demonstrates
+        # verbatim. The flat claim "a section not in this list does not exist" therefore
+        # contradicted both, and llama-3.1-8b took a FATAL no_invented_keywords violation on
+        # nekrs@polaris for copying `userSections = CASEDATA` + [CASEDATA] out of the example
+        # we supplied. The parser calls that deck valid. Writing a closed-world claim about an
+        # open-world format turned a correct answer into a fatal error.
+        _open = ((_gram_user_sections(app) or "") if True else "")
+        _closure = ("Apart from any section you declare yourself with "
+                    f"`{_open} = NAME`, which is legal and then permits `[NAME]`, "
+                    "there are NO others and a section not in this list does not exist: "
+                    if _open else
+                    "there are NO others, and a section not in this list does not exist: ")
+        out.append("Complete set of sections this format defines — " + _closure
+                   + ", ".join(sections)
                    + ". Include ONLY the ones this case actually requires; the list is what is "
                      "permitted, not what is expected.")
     return "\n".join(out)

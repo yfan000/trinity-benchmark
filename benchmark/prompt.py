@@ -253,7 +253,21 @@ def generate_trinity_sample(subtask: str, goal: str, domain: str, system: str,
                 _cur = []
             _cur.append(_ln)
         _blocks.append(_cur)
-        _per = 44 if len(_blocks) == 1 else 40
+        # BUDGET RAISED 44/40 -> 120/100 on 2026-09-30, because a head-cut removes exactly
+        # the part that teaches. Measured: 5 of 10 examples were clipped, losing 287 lines,
+        # and the losses were not the boring half. QMCPACK's 96-line deck was cut at 44 --
+        # keeping the XML header, simulationcell and particleset, and dropping the
+        # wavefunction, Jastrow, determinantset and the whole `<qmc method="dmc">` block. The
+        # task asks for a Slater-Jastrow DMC run, so the example demonstrated everything the
+        # models got right and nothing they got wrong; all four then invented near-miss
+        # syntax (`species0` for `speciesA`, `optimizer` for `optimize`, `<dmc>` for
+        # `<qmc method="dmc">`) and took fatal verdicts for it.
+        #
+        # 120/100 fits every vendored example whole (longest block is 118 lines). The cost is
+        # ~287 lines across five prompts; the worked example is the only prompt component
+        # measured to matter (removing it costs 8 passes, p=0.009), so paying prompt length
+        # to show it intact is the right trade.
+        _per = 120  # fits every vendored example whole, single- or multi-block
         # Clip, but keep the notice OUT of the example body. It used to be appended inline as
         # "[... N more lines of this file omitted — the form above is what matters]", which put
         # an ellipsis inside the one block the generator is told to reproduce verbatim. It

@@ -305,7 +305,23 @@ def check_gromacs(text: str, g: dict, installed: str | None = None) -> list[str]
 
 
 def check_nekrs(text: str, g: dict, installed: str | None = None) -> tuple[list[str], list[str]]:
+    """Validate against the INSTALLED release's section list, not the vendored grammar's.
+
+    `version_keys` was wired into check_gromacs and not here, so nekRS sections were always
+    checked against master. The consequence is exactly backwards from the deprecation case:
+    aurora installs v23, whose sections are [VELOCITY]/[PRESSURE], and master's
+    [FLUID VELOCITY]/[FLUID PRESSURE] were accepted as valid there. The parser therefore
+    reported CLEAN on a v23 deck using master-only sections, while the JUDGE correctly called
+    it invalid -- the one case all session where the judge was right and the parser wrong.
+    """
     known = {_fold(k): {_fold(x) for x in v} for k, v in g["sections"].items()}
+    rel_sections = version_keys("nekrs", installed, "sections")
+    if rel_sections:
+        # Keep the vendored grammar's KEY lists (the per-release data records section names
+        # only), but restrict which SECTIONS exist to the installed release.
+        known = {k: v for k, v in known.items() if k in rel_sections}
+        for extra in rel_sections - set(known):
+            known[extra] = set(g.get("common_field_keys") or ())
     pats = [(re.compile(p["pattern"], re.I), {_fold(k) for k in p["keys"]})
             for p in g["section_patterns"]]
     common = {_fold(k) for k in g["common_field_keys"]}

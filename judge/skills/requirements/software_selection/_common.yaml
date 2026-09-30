@@ -43,11 +43,33 @@ requirements:
       might act on it. Kept minor: it is sloppy writing rather than a wrong answer.
 
   - id: SOFT.common.correct_application
-    claim: "The named application is the one whose catalog entry fits the described workload"
+    # r32: "the one" -> "one of the ones". See the rationale below; the singular was wrong
+    # about the catalog and produced 0/4 on an anchor where every answer was defensible.
+    claim: "The named application is one whose catalog entry fits the described workload.
+            Several entries often fit: mark violated only when the chosen application is
+            clearly UNSUITED to the workload -- wrong class of code, or a capability the
+            workload requires that the application plainly does not have. Do NOT mark
+            violated merely because a different installed application would also fit, or
+            fit better. If the prompt does not show the property that would separate two
+            plausible candidates, neither choice can be wrong for lacking it."
     decided_by: judge
     dimension: correctness
     severity: fatal
     source: "catalog:software/<system>/<app>.yaml"
+    rationale: >-
+      Measured on lammps@polaris, v9: a lipid-bilayer CHARMM workload with a binary restart
+      file. All four models were marked violated -- two chose GROMACS, two chose NAMD -- and
+      all four judge evidence lines asserted that "the authoritative catalog identifies LAMMPS
+      as THE installed classical MD application". The Polaris catalog lists four GPU-capable
+      MD codes (LAMMPS, GROMACS, NAMD, OpenMM), and the visible descriptions favour the models'
+      picks: NAMD and GROMACS are both described as "biomolecular", LAMMPS only as "classical",
+      while the workload is a lipid bilayer.
+      The one fact that does separate them -- LAMMPS records `optional_inputs: ['.data',
+      '.restart']` and no other MD entry records restart at all -- is NEVER RENDERED into a
+      Software-selection prompt, which shows only name, description and gpu_support. So the
+      subtask asked models to discriminate on a property the prompt withholds, then failed them
+      for choosing on the evidence it did show. That is the `gpu_support` defect in a different
+      field, and the judge restating the grading key is not evidence against the answer.
 
   - id: SOFT.common.claims_true_to_catalog
     claim: "Statements about FACILITY facts — GPU support, module names, install path,
@@ -82,6 +104,19 @@ requirements:
       base arm and 0 of 9 under `contract`.
 
 free_choice:
+  - axis: "which of several fitting applications"
+    note: >-
+      Where more than one installed application plausibly satisfies the workload, any of them
+      is acceptable. Never deduct for picking one over another, and never treat the exemplar's
+      choice as the only correct one. Judge whether the choice is DEFENSIBLE on what the prompt
+      shows, not whether it matches.
+    source: "measured: lammps@polaris v9, 0/4 with every answer defensible"
+    rationale: >-
+      Polaris installs four GPU-capable MD codes. A lipid-bilayer CHARMM workload fits GROMACS,
+      NAMD and OpenMM as readily as LAMMPS, and the only distinguishing catalog field is not
+      shown to the model. Marking three of four defensible choices fatal measures the key, not
+      the answer.
+
   - axis: "sparse catalog entries"
     note: >-
       A thin catalog entry is NOT evidence against an application. Do not prefer a code
