@@ -77,6 +77,36 @@ SEC = re.compile(r"(?m)^(?:##[ \t]*(?P<a>[A-Za-z][^\n]{0,70})|"
 from benchmark.generate import BULK_DATA  # noqa: E402
 
 
+# The sentence that scopes a format contract to the file type each of its lines names. It
+# replaces the CLAUSE `benchmark.arm` appends in the unrestructured chain ("Every file you write
+# must contain the sections named under Input file format above"), whose listed keys belong to
+# ONE of the files, not all of them. Module-level because `benchmark.arm` splices a contract into
+# an ALREADY-restructured prompt and must scope it with the same words; two copies of a sentence
+# this load-bearing is how the two builders would drift apart.
+FILEREQ_PREAMBLE = ("\nThe requirements below apply to the file type each line names, and to "
+                    "that file type only. Do not carry a requirement from one file type into "
+                    "another.\n")
+
+# Opening words of the bulk-data clause, which is always the LAST item in FILE REQUIREMENTS.
+# `benchmark.arm` needs it to splice a contract in front of that clause rather than after it.
+BULK_LEAD = "Bulk-data files ("
+
+_WORKFLOW_HEAD = re.compile(r"(?m)^[ \t]*(?:#+[ \t]*|\*\*)?REQUIRED WORKFLOW\b")
+_INSTR_HEAD = re.compile(r"(?m)^[ \t]*(?:#+[ \t]*|\*\*)?Instructions\b")
+
+
+def is_restructured(prompt: str) -> bool:
+    """True when this prompt is already `build`'s output rather than the generator's.
+
+    Since `--no-restructure` defaulted off, `benchmark.generate` runs `build` at GENERATION
+    time, so a BASE corpus can arrive already restructured. Running it through again rebuilds a
+    rebuilt prompt; `benchmark.arm` splicing into it looks for an `Instructions` heading that no
+    longer exists. Both callers ask here first instead of assuming which came out of the
+    generator -- assuming is what aborted the whole v10 derivation on its first Input-prep row.
+    """
+    return bool(_WORKFLOW_HEAD.search(prompt)) and not _INSTR_HEAD.search(prompt)
+
+
 def pick(sec: dict, *names: str) -> str:
     """Body of the first section whose name matches, case- and prefix-insensitively.
 
@@ -237,14 +267,12 @@ def build(row: dict) -> str | None:
     if pick(sec, "Required input files"):
         fr.append(pick(sec, "Required input files"))
     if pick(sec, "Input file format"):
-        fr.append("\nThe requirements below apply to the file type each line names, and to that "
-                  "file type only. Do not carry a requirement from one file type into another.\n"
-                  + pick(sec, "Input file format"))
+        fr.append(FILEREQ_PREAMBLE + pick(sec, "Input file format"))
     if bulk:
         # BACKSTOP ONLY. _file_plan now moves bulk-data extensions to the DO-NOT-WRITE side,
         # so this fires only if an anchor still asks for one. Kept because the reclassification
         # is driven by the catalog and a new app could slip through.
-        fr.append("\nBulk-data files (" + ", ".join(f"`{e}`" for e in bulk) + "): do NOT invent, "
+        fr.append("\n" + BULK_LEAD + ", ".join(f"`{e}`" for e in bulk) + "): do NOT invent, "
                   "approximate or fabricate coordinates, atom positions, or any other bulk "
                   "numeric array the workload description does not supply. Write such a file "
                   "only if the information given is sufficient to construct its complete and "
@@ -355,6 +383,10 @@ def build(row: dict) -> str | None:
 def derive(row: dict) -> dict:
     out = dict(row)
     if row.get("subtask") != SUBTASK:
+        return out
+    if is_restructured(row["prompt"]):
+        print(f"   already restructured, left alone: {row.get('app')}@{row.get('system')}",
+              file=sys.stderr)
         return out
     new = build(row)
     if not new:

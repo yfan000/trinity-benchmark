@@ -45,6 +45,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from benchmark.arm_restruct import BULK_LEAD  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 # Corpus-version prefix follows $TRINITY_CORPUS, like the directory. Hardcoding "v8" here
@@ -57,7 +60,13 @@ SRC = TRIN / f"samples_{_CV}base.jsonl"
 # "### Worked Example (different application - do NOT copy its resource numbers)".
 HEADS = ["task", "workload", "installed software", "required input files", "worked example",
          "target system", "build defaults", "software environment", "scheduler conventions",
-         "instructions", "output"]
+         "instructions", "output",
+         # Restructured Input-prep skeleton (arm_restruct.build, now applied at generation
+         # time). "file requirements" holds what "required input files" used to; the rest are
+         # listed so a heading is recognised as a BOUNDARY even though nothing cuts it.
+         "file requirements", "source of truth", "hard syntax rules", "scope",
+         "cross-file consistency", "required workflow", "final validation checklist",
+         "system context"]
 
 # What each arm removes. Everything not listed is kept, including the workload (it IS the grading
 # key: INP.common.values_match_physical_system has source "prompt"), the carry-forward of earlier
@@ -118,15 +127,27 @@ REWRITE = [("installed software", re.compile(r"(?i)consult the system's software
 
 
 def head_of(line: str) -> str:
-    """Normalised heading text of a line, or '' if the line is not a heading."""
+    """Normalised heading text of a line, or '' if the line is not a heading.
+
+    A HEADING NEEDS MARKUP OR A COLON. The generator writes three forms — `## Name`,
+    `**Name:**`, `Name:` — and none of them is a bare word followed by arguments. Accepting
+    that fourth shape meant NWChem's own `task dft gradient` and PyTorch's
+    `output = self.model(source)`, both INSIDE worked examples, were read as section headings.
+    The worked example then "ended" at that line, so the bare arm cut a few hundred characters
+    and left the rest of the example in place — an arm that was not bare, on the subtask whose
+    bare-vs-rich contrast is the measurement.
+    """
     s = line.strip()
     if not s:
         return ""
+    marked = s.startswith("#") or s.startswith("**")
     s = re.sub(r"^#+\s*", "", s)
     s = re.sub(r"^\*\*\s*", "", s)
     s = re.sub(r"\*\*\s*$", "", s)
-    s = s.split(":", 1)[0].strip().rstrip("*").strip()
-    low = s.lower()
+    name, colon, _ = s.partition(":")
+    if not marked and not colon:
+        return ""
+    low = name.strip().rstrip("*").strip().lower()
     for h in HEADS:
         if low == h or low.startswith(h + " ") or low.startswith(h + "("):
             return h
@@ -134,11 +155,17 @@ def head_of(line: str) -> str:
 
 
 def sections(prompt: str) -> list[tuple[str, int, int]]:
-    """(name, start, end) character spans, in order. A section runs to the next heading."""
+    """(name, start, end) character spans, in order. A section runs to the next heading.
+
+    Lines inside a fenced block are never headings: a worked example is free to contain
+    anything, including a line that reads exactly like one of ours.
+    """
+    fenced = fenced_spans(prompt)
+    inside = lambda p: any(a <= p < b for a, b in fenced)
     lines, pos, marks = prompt.splitlines(keepends=True), 0, []
     for ln in lines:
         h = head_of(ln)
-        if h:
+        if h and not inside(pos):
             marks.append((h, pos))
         pos += len(ln)
     out = []
@@ -163,12 +190,26 @@ def fenced_spans(prompt: str) -> list[tuple[int, int]]:
     return out
 
 
+# Enumerated instruction items, in the two forms the generator writes: `(a)` and `1.`. Only the
+# first was matched, which is how a numbered list came to be treated as one indivisible clause.
+_LABEL = re.compile(r"(?m)^[ \t]*(?:\([a-z]\)|\d{1,2}\.)[ \t]")
+
+
 def clause_spans(body: str) -> list[tuple[int, int]]:
-    """Split an instruction body into clauses: labelled (a).. if present, else paragraphs.
+    """Split an instruction body into clauses: enumerated items if present, else paragraphs.
 
     Labels are not reliable — 3 Input-preparation rows and 1 Batch row carry none, because the
     generator inlined the rules as prose. So the split falls back to blank-line paragraphs, and
     the decision to drop is made on content either way.
+
+    TWO WAYS THIS RETURNED NOTHING AT ALL, both silent. An instruction body written as a
+    numbered list with no blank lines is ONE paragraph starting at offset 0, and the
+    `pos >= floor` guard — there to keep the heading line out of a span — then skipped it, so
+    the clause dropper never examined a single clause. Measured on the v10 bare arm: 7 of 128
+    rows had under half their Instructions covered, and openmm@perlmutter kept both "in exactly
+    the form the site conventions and worked example demonstrate" and "using the supplied module
+    lines" after the blocks they point at had been cut out of the prompt. A checker that reports
+    nothing because it looked at nothing is worse than no checker.
     """
     first_nl = body.find("\n")               # never let a clause span cover the heading line
     floor = first_nl + 1 if first_nl >= 0 else 0
@@ -180,14 +221,15 @@ def clause_spans(body: str) -> list[tuple[int, int]]:
             if sent.strip():
                 head_sentences.append((pos, pos + len(sent)))
             pos += len(sent) + 1
-    marks = [m.start() for m in re.finditer(r"(?m)^[ \t]*\([a-z]\)\s", body) if m.start() >= floor]
+    marks = [m.start() for m in _LABEL.finditer(body) if m.start() >= floor]
     if len(marks) >= 2:
         return head_sentences + [(s, marks[i + 1] if i + 1 < len(marks) else len(body))
                                  for i, s in enumerate(marks)]
     out, pos = list(head_sentences), 0
     for para in re.split(r"(?<=\n)\n+", body):
-        if para.strip() and pos >= floor:
-            out.append((pos, pos + len(para)))
+        a, b = max(pos, floor), pos + len(para)
+        if para.strip() and a < b:
+            out.append((a, b))
         pos += len(para)
     return out
 
@@ -202,6 +244,25 @@ def strip_prompt(prompt: str, subtask: str, arm: str) -> tuple[str, list[dict]]:
             cuts.append({"start": start, "end": end, "text": prompt[start:end],
                          "why": f"section:{name}"})
 
+    # THE FILE LIST MOVED, SO THE STRIP STOPPED FINDING IT. In a restructured Input-prep prompt
+    # the "Required input files" block is no longer a section of its own: arm_restruct folds it
+    # into FILE REQUIREMENTS, ahead of the bulk-data clause. Matching only on the old heading
+    # left all 21 v10 bare Input-prep prompts holding the file list the bare arm exists to
+    # withhold. Cut the folded-in text, and keep the bulk-data clause, which is a behavioural
+    # instruction both arms must carry — dropping it here would make the arms differ by an
+    # instruction rather than by information.
+    if "required input files" in wanted and not any(
+            c["why"] == "section:required input files" for c in cuts):
+        for name, start, end in sections(prompt):
+            if name != "file requirements":
+                continue
+            body_at = start + prompt[start:end].find("\n") + 1
+            i = prompt.find(BULK_LEAD, body_at, end)
+            stop = i if i >= 0 else len(prompt[:end].rstrip())
+            if stop > body_at:
+                cuts.append({"start": body_at, "end": stop, "text": prompt[body_at:stop],
+                             "why": "folded:required input files"})
+
     # A worked example folded into a neighbouring section keeps no heading of its own; it is
     # always a fenced block. Only Input prep and Batch carry examples.
     if "worked example" in wanted and not any(c["why"] == "section:worked example" for c in cuts):
@@ -215,7 +276,7 @@ def strip_prompt(prompt: str, subtask: str, arm: str) -> tuple[str, list[dict]]:
     ref = ref_pattern([w for w in wanted if w not in REWRITE_ONLY])
     if ref:
         for name, start, end in sections(prompt):
-            if name != "instructions":
+            if name != "instructions" and name not in SECTION_ALIASES["instructions"]:
                 continue
             body = prompt[start:end]
             for a, b in clause_spans(body):
@@ -330,6 +391,15 @@ def derive(arm: str) -> int:
 
 
 SECTIONS_REQUIRED = ("task", "workload", "instructions", "output")
+# The restructured skeleton renames two of those. "REQUIRED WORKFLOW" is its instruction list and
+# "FILE REQUIREMENTS" carries what "Required input files" used to, so requiring the old spellings
+# flagged all 21 v10 Input-prep rows as having lost a section they never had.
+SECTION_ALIASES = {"instructions": ("required workflow",),
+                   "required input files": ("file requirements",)}
+
+
+def has_section(have: set, need: str) -> bool:
+    return need in have or any(a in have for a in SECTION_ALIASES.get(need, ()))
 
 
 def check_row(out: dict, base: dict) -> list[str]:
@@ -337,14 +407,15 @@ def check_row(out: dict, base: dict) -> list[str]:
     bad, p, tag = [], out["prompt"], f"{out['arm']} {out['app']}@{out['system']} {out['subtask']}"
     have = {h for h, _, _ in sections(p)}
     for need in SECTIONS_REQUIRED:
-        if need not in have:
+        if not has_section(have, need):
             bad.append(f"{tag}: lost section '{need}' — generate.py would mark this row leaked")
     for name in STRIP[out["arm"]][out["subtask"]]:
         if name in have:
             bad.append(f"{tag}: section '{name}' survived the strip")
     ref = ref_pattern(STRIP[out["arm"]][out["subtask"]])
     if ref:
-        ins = next((p[s:e] for h, s, e in sections(p) if h == "instructions"), "")
+        ins = "".join(p[s:e] for h, s, e in sections(p)
+                      if h == "instructions" or h in SECTION_ALIASES["instructions"])
         for m in ref.finditer(ins):
             if NOT_REFERENTIAL.search(ins[max(0, m.start() - 60):m.end() + 20]):
                 continue

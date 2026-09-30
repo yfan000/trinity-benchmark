@@ -36,6 +36,10 @@ sys.path.insert(0, str(ROOT))
 from benchmark.generate import (format_contract, system_context,  # noqa: E402
                                      input_scaling, leaks)
 from benchmark.task_spec import SUBTASKS  # noqa: E402
+# Imported, never restated: `arm_restruct` owns both the section grammar and the sentence that
+# scopes a format contract, because it is the builder that produced the skeleton being spliced.
+from benchmark.arm_restruct import (SEC, FILEREQ_PREAMBLE,  # noqa: E402
+                                    BULK_LEAD, is_restructured)
 
 TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS", "v8")
 ARM_SUBTASK = "Input preparation"
@@ -56,6 +60,23 @@ CLAUSE = ("Every file you write must contain the sections named under Input file
 _ANCHOR = re.compile(r"(?m)^[ \t]*(?:#+[ \t]*|\*\*)?Instructions\b")
 _OUTPUT = re.compile(r"(?m)^[ \t]*(?:#+[ \t]*|\*\*)?Output\b")
 
+# THE SKELETON THIS SPLICES INTO IS NOT ALWAYS THE GENERATOR'S. Since `--no-restructure`
+# defaulted off, `benchmark.generate` normalises every Input-prep prompt through
+# `arm_restruct.build` AT GENERATION TIME, so the BASE corpus already carries the restructured
+# skeleton (TASK / SOURCE OF TRUTH / WORKLOAD / FILE REQUIREMENTS / ... / REQUIRED WORKFLOW /
+# OUTPUT) and has no `Instructions` heading at all. On v10 that made `_ANCHOR` miss all 21
+# Input-prep rows and the derivation abort on the first one.
+#
+# Restructuring is a property of the CORPUS, not of an arm: bare and rich must share it, or the
+# augmentation delta would be confounded with the rewrite. So the fix is to splice into the new
+# skeleton, not to strip it — and to place each block exactly where `arm_restruct.build` puts it
+# when it runs the other way round (contract inside FILE REQUIREMENTS, context after the worked
+# example). Measured: on the 26 v9 Input-prep anchors the two orders now agree on 24 byte for
+# byte; one differs by a blank line, and on the other the old order leaked CLAUSE into the
+# worked example, which the new one does not.
+_WORKFLOW = re.compile(r"(?m)^[ \t]*(?:#+[ \t]*|\*\*)?REQUIRED WORKFLOW\b")
+_FILEREQ = re.compile(r"(?m)^[ \t]*(?:#+[ \t]*|\*\*)?FILE REQUIREMENTS\b")
+
 
 def heading_style(prompt: str) -> str:
     """"##" or "**", whichever this prompt already uses for its own sections.
@@ -75,14 +96,42 @@ def _section(title: str, body: str, style: str) -> str:
     return f"{head}\n{body}\n\n"
 
 
-def blocks_for(system: str, app: str, style: str = "**") -> tuple[str, str]:
-    """(contract section, system-context section) — both already leak-checked by leak_audit."""
+def raw_blocks_for(system: str, app: str) -> tuple[str, str]:
+    """(contract body, system-context body) — the material, before any heading is put on it.
+
+    The two skeletons wrap the same two bodies differently: the generator's wants them as
+    sections of their own, the restructured one folds the contract into FILE REQUIREMENTS. Both
+    derivations therefore start here, so the rich arm carries identical TEXT either way and the
+    v9 and v10 rich prompts stay comparable.
+    """
     terms = SUBTASKS[ARM_SUBTASK]["leak_terms"]
     contract = format_contract(system, app)
     ctx = system_context(system)
     scaling = input_scaling(system, app, terms)
-    body = "\n".join(x for x in (ctx, scaling) if x)
+    return contract, "\n".join(x for x in (ctx, scaling) if x)
+
+
+def blocks_for(system: str, app: str, style: str = "**") -> tuple[str, str]:
+    """(contract section, system-context section) — both already leak-checked by leak_audit."""
+    contract, body = raw_blocks_for(system, app)
     return (_section("Input file format", contract, style) if contract else "",
+            _section("System context", body, style) if body else "")
+
+
+def restruct_blocks_for(system: str, app: str, style: str = "**") -> tuple[str, str]:
+    """The same two bodies, shaped for insertion into an already-restructured prompt.
+
+    The contract goes in as a tail of FILE REQUIREMENTS under the preamble that scopes it to one
+    file type each, which is `arm_restruct`'s own sentence, imported rather than restated. The
+    CLAUSE the other path appends is deliberately NOT carried: it points at a section heading
+    ("under Input file format above") that the restructured prompt does not have, and it is the
+    exact sentence `arm_restruct` drops as ambiguous when it runs in the other order.
+    """
+    contract, body = raw_blocks_for(system, app)
+    # No leading newline: the insertion point already sits after the blank line that ends the
+    # section body, so carrying the preamble's own one would open a three-newline gap and make
+    # the block impossible to strip back out byte for byte.
+    return (FILEREQ_PREAMBLE.lstrip("\n") + contract + "\n\n" if contract else "",
             _section("System context", body, style) if body else "")
 
 
@@ -96,6 +145,9 @@ def derive(row: dict) -> dict:
         # noise floor for reading the Input-preparation delta.
         out["arm_sha"] = ""
         return out
+
+    if is_restructured(row["prompt"]):
+        return _derive_restructured(out, row)
 
     style = heading_style(row["prompt"])
     contract, ctx = blocks_for(row["system"], row["app"], style)
@@ -122,6 +174,61 @@ def derive(row: dict) -> dict:
     out["prompt"] = p
     out["arm_sha"] = hashlib.sha256((contract + ctx + CLAUSE).encode()).hexdigest()[:12]
     return out
+
+
+def _section_end(prompt: str, head: re.Pattern) -> int | None:
+    """Offset just before the heading that follows `head`'s section, or None if absent.
+
+    Uses `arm_restruct.SEC`, the same grammar that cut the sections in the first place, so a
+    heading carrying trailing text is a boundary here exactly as it was there.
+    """
+    m = head.search(prompt)
+    if not m:
+        return None
+    for s in SEC.finditer(prompt):
+        if s.start() > m.start():
+            return s.start()
+    return len(prompt)
+
+
+def _derive_restructured(out: dict, row: dict) -> dict:
+    """BASE(restructured) -> RICH. Same two bodies, placed where `arm_restruct` places them."""
+    style = heading_style(row["prompt"])
+    contract, ctx = restruct_blocks_for(row["system"], row["app"], style)
+    p = row["prompt"]
+
+    # FILE REQUIREMENTS is written by arm_restruct unconditionally, so a miss here means the
+    # skeleton is not the one we think it is. Say so rather than silently shipping a rich
+    # prompt that is missing the block the whole arm is about.
+    if contract:
+        at = _section_end(p, _FILEREQ)
+        if at is None:
+            raise ValueError(f"restructured prompt with no FILE REQUIREMENTS section in "
+                             f"{row.get('sample_id')} ({row['app']}@{row['system']})")
+        # The contract goes in front of the bulk-data clause, which arm_restruct always emits
+        # last. Appended after it instead, GROMACS read "do not fabricate coordinates" before
+        # "every .mdp must contain integrator, nsteps" — the two orders stopped agreeing on
+        # three anchors, which is exactly the kind of drift this module exists to rule out.
+        head = _FILEREQ.search(p).end()
+        i = p.find(BULK_LEAD, head, at)
+        p = p[:at if i < 0 else i] + contract + p[at if i < 0 else i:]
+    if ctx:
+        # After the worked example, before REQUIRED WORKFLOW — arm_restruct.build's own slot.
+        m = _WORKFLOW.search(p) or _OUTPUT.search(p)
+        at = m.start() if m else len(p)
+        p = p[:at] + ctx + p[at:]
+    out["prompt"] = p
+    out["arm_sha"] = hashlib.sha256(("restruct|" + contract + ctx).encode()).hexdigest()[:12]
+    return out
+
+
+def undo_restructured(rich: str, contract: str, ctx: str) -> str:
+    """Remove exactly what _derive_restructured() added."""
+    p = rich
+    for blk in (contract, ctx):
+        if blk:
+            p = p.replace(blk, "", 1)
+    return p
 
 
 def undo(rich: str, contract: str, ctx: str) -> str:
@@ -175,8 +282,14 @@ def main() -> int:
                     bad += 1
                 continue
             touched += 1
-            contract, ctx = blocks_for(r["system"], r["app"], heading_style(b["prompt"]))
-            if undo(r["prompt"], contract, ctx).strip() != b["prompt"].strip():
+            style = heading_style(b["prompt"])
+            if is_restructured(b["prompt"]):
+                contract, ctx = restruct_blocks_for(r["system"], r["app"], style)
+                back = undo_restructured(r["prompt"], contract, ctx)
+            else:
+                contract, ctx = blocks_for(r["system"], r["app"], style)
+                back = undo(r["prompt"], contract, ctx)
+            if back.strip() != b["prompt"].strip():
                 print(f"  NOT REVERSIBLE: {k} — RICH is not BASE + the inserted blocks")
                 bad += 1
             if r.get("reference") != b.get("reference"):
