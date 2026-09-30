@@ -1,0 +1,11 @@
+requirements:
+- id: INP.common.no_invented_keywords
+  claim: Uses no keyword that does not EXIST in this application's input language. FATAL here because
+    a vendored upstream grammar exists for this application, so audit.grammar_check can contradict a wrong
+    verdict; where no grammar exists the rule is major instead.
+  check:
+    kind: grammar_valid
+  decided_by: judge
+  dimension: correctness
+  severity: fatal
+  source: format:per-application (vendored grammar)

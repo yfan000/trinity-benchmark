@@ -591,8 +591,7 @@ def prior_block(subtask: str, system: str, app: str, name: str) -> str:
     lines = [f"Software selection chose: {name}"]
     if order >= 3:
         req = d.get("required_inputs") or d.get("input_files") or []
-        stem = {"nwchem": "run", "qe": "scf", "cp2k": "run", "lammps": "in",
-                "nekrs": "case", "qmcpack": "qmc"}.get(app, "run")
+        stem = input_stem(app)
         # The catalog does not distinguish "all of these" from "any one of these", and
         # treating every entry as a separate required file produced nonsense: LAMMPS lists
         # .lammps/.in/.lmp — three names for ONE input script — and the prompt claimed all
@@ -788,6 +787,40 @@ def _input_spec(system: str, app: str) -> str:
     return "\n".join(out)
 
 
+# The case stem every stage refers to the same files by. ONE source, because two sources
+# disagreed: prior_block used this map while _app_setup passed the catalog's run_command
+# through untouched, so a GROMACS prompt stated "Input: run.tpr ... checkpoint simulation.cpt"
+# -- two names that cannot come from the same run. A checkpoint written by `-deffnm simulation`
+# belongs to simulation.tpr; if the tpr is run.tpr the checkpoint is run.cpt. Three systems
+# carried three different prefixes (simulation, output, md), none of them the stem.
+INPUT_STEM = {"nwchem": "run", "qe": "scf", "cp2k": "run", "lammps": "in",
+              "nekrs": "case", "qmcpack": "qmc"}
+
+# Options whose argument is a filename PREFIX, not a filename. Substituting a full filename
+# into one is wrong -- `-deffnm run.tpr` makes GROMACS seek run.tpr.tpr -- which is why the
+# existing "substitute the input file named in the Workload" instruction could not fix this.
+PREFIX_OPTS = ("-deffnm",)
+
+
+def input_stem(app: str) -> str:
+    return INPUT_STEM.get(app, "run")
+
+
+def _normalise_prefixes(app: str, cmd: str) -> str:
+    """Rewrite prefix-style options in a catalog run_command to the case stem.
+
+    The catalog's launch lines are smoke-test invocations; their prefixes name whatever file
+    that test used. Left alone they contradict the input filename the Workload states, and the
+    contradiction is invisible to a model: `-deffnm simulation` looks like a setting, not a
+    filename it must reconcile with `run.tpr`. Measured: 5 of 12 GROMACS Batch cells violated
+    inputs_reachable, every one for a prefix that does not resolve to the supplied .tpr.
+    """
+    st = input_stem(app)
+    for opt in PREFIX_OPTS:
+        cmd = re.sub(rf"({re.escape(opt)}\s+)(\S+)", rf"\g<1>{st}", cmd)
+    return cmd
+
+
 def _placeholder_names(system: str, app: str, cmd: str) -> list[str]:
     """Filename-looking tokens in the catalog's run_command that match a required extension.
 
@@ -846,7 +879,7 @@ def _app_setup(system: str, app: str) -> str:
     if d.get("modules"):
         out.append("modules: " + ", ".join(d["modules"]))
     if d.get("run_command"):
-        cmd = " ".join(str(d["run_command"]).split())
+        cmd = _normalise_prefixes(app, " ".join(str(d["run_command"]).split()))
         ph = _placeholder_names(system, app, cmd)
         # NAME THE PLACEHOLDER. "Substitute the input file named in the Workload" is
         # unsatisfiable when the Workload does not name one: moose@polaris says only "the `.i`

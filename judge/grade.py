@@ -174,10 +174,49 @@ def render_catalog(system: str, app: str, subtask: str) -> str:
         lines = [vb, ""] + lines
     qs = {k: q.raw for k, q in catalog.queues(system).items()}
     if qs and subtask in ("Resource selection", "Batch job creation"):
-        lines.append("queues: " + "; ".join(
-            f"{q}(nodes {v.get('min_nodes','?')}-{v.get('max_nodes','?')}, "
-            f"max walltime {v.get('max_walltime',0)//3600}h)" for q, v in list(qs.items())[:8]))
+        lines.append("queues: " + "; ".join(_queue_line(q, v) for q, v in list(qs.items())[:8]))
     return clip("\n".join(lines), BUDGET["catalog"], "catalog")
+
+
+
+def _hhmm(seconds) -> str:
+    """A queue's walltime cap as the judge should read it.
+
+    This was `seconds // 3600` with an "h" appended. Integer division renders every sub-hour
+    queue as "0h": perlmutter's `debug` is 1800 seconds, so the judge was told its maximum
+    walltime was ZERO and duly failed every positive request against it. Six Resource-selection
+    cells took a FATAL walltime_within_queue_limit violation for asking 10-30 minutes on a
+    queue that permits 30, and four queues across the catalog rendered this way.
+    """
+    try:
+        n = int(seconds or 0)
+    except (TypeError, ValueError):
+        return "unspecified"
+    if n <= 0:
+        return "unspecified"
+    h, m = divmod(n // 60, 60)
+    return f"{h}h{m:02d}m" if m else f"{h}h"
+
+
+def _queue_line(name: str, v: dict) -> str:
+    """One queue, with ABSENT limits named as absent rather than printed as placeholders.
+
+    The old form emitted `regular(nodes 1-None, ...)` and `express_amsc(nodes ?-16, ...)` --
+    Python's None and a literal question mark, inside a block the judge prompt calls
+    "CATALOG FACTS (authoritative, machine-read from the facility's YAML)". A judge cannot tell
+    "this queue has no node maximum" from "the maximum is the string None". The prompt shown to
+    the MODEL omits limits it does not know; the judge's block asserted them as values.
+    """
+    lo, hi = v.get("min_nodes"), v.get("max_nodes")
+    if lo is None and hi is None:
+        nodes = "node range unspecified"
+    elif hi is None:
+        nodes = f"min {lo} nodes, no maximum recorded"
+    elif lo is None:
+        nodes = f"max {hi} nodes, no minimum recorded"
+    else:
+        nodes = f"nodes {lo}-{hi}"
+    return f"{name}({nodes}, max walltime {_hhmm(v.get('max_walltime'))})"
 
 
 def render_checks(checks: dict) -> str:

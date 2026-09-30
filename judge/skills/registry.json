@@ -1149,5 +1149,31 @@
    "v9 rich lammps@polaris / gpt-oss-120b: chose GROMACS, r31 violated (fatal) -> r32 expected satisfied; GROMACS is a GPU-capable biomolecular MD code installed on Polaris",
    "v9 rich lammps@polaris / nemotron-3-ultra: chose NAMD, r31 violated (fatal) -> r32 expected satisfied; NAMD is described in the same catalog as a GPU-resident biomolecular MD engine"
   ]
+ },
+ "r33": {
+  "parent": "r32",
+  "created": "2026-09-30",
+  "files": {
+   "_common.yaml": "b0b2bfae",
+   "batch_job_creation/_common.yaml": "5e2045a9",
+   "batch_job_creation/slurm.yaml": "4873ea85",
+   "input_preparation/_common.yaml": "327cdb6b",
+   "input_preparation/gromacs.yaml": "5976b4b2",
+   "input_preparation/hpl.yaml": "083d0b37",
+   "input_preparation/qe.yaml": "a6356d60",
+   "resource_selection/_common.yaml": "50759943",
+   "software_selection/_common.yaml": "b52d6dce",
+   "input_preparation/nekrs.yaml": "58fdd7c5"
+  },
+  "rationale": "INP.common.no_invented_keywords was FATAL for every application, including the seven with no vendored grammar, where nothing mechanical can contradict the judge. Every such case examined by hand was caused by the prompt: QMCPACK's worked example was clipped 44 lines in, immediately before the wavefunction, so the deck demonstrated everything the models got right and nothing they got wrong, and all four invented near-miss DMC syntax (species0 for speciesA, optimizer for optimize, <dmc> for <qmc method=\"dmc\">); its doc URL 404s. NAMD supplied three keywords for a ~30-directive config language, cited no URL, and instructed the model not to infer from memory -- no compliant answer existed, and one model used only real keywords and failed on Tcl comment syntax. r33 keeps fatal where a parser can check the judge and makes it major elsewhere.",
+  "changes": [
+   "INP.common.no_invented_keywords: severity fatal -> major by default",
+   "input_preparation/{gromacs,qe,nekrs}.yaml: restore severity fatal, where audit.grammar_check provides an independent check"
+  ],
+  "affects": "Input preparation only.",
+  "two_rows": [
+   "v9 rich qmcpack@perlmutter / gpt-oss-120b: no_invented_keywords violated, fatal under r32 (cell fails on this alone) -> major under r33, cell judged on its other requirements",
+   "v9 rich gromacs@sirius / nemotron-3-ultra: no_invented_keywords violated -> STILL fatal under r33, because gromacs has a vendored grammar and the parser agrees"
+  ]
  }
 }

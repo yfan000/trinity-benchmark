@@ -202,8 +202,15 @@ requirements:
             being written in a different but valid form, nor for ordering or placement that
             still parses."
     decided_by: judge
-    dimension: correctness
-    severity: fatal
+    # r33: fatal -> major by DEFAULT. Fatal is reserved for the three applications with a
+    # vendored upstream grammar (gromacs, qe, nekrs), which restore it in their own file.
+    # For the other seven nothing mechanical can contradict the judge, and every case examined
+    # by hand was the prompt's fault: QMCPACK's example was clipped immediately before the
+    # wavefunction so all four models invented near-miss DMC syntax; NAMD supplied three
+    # keywords for a ~30-directive language, cited no URL and forbade memory, and one model
+    # used only real keywords but failed on Tcl comment syntax. A verdict no tool can check
+    # should not by itself decide pass/fail.
+    severity: major
     source: "format:per-application"
     rationale: >-
       The largest capability-bound defect class — 48 of 218 defects were genuinely invented
