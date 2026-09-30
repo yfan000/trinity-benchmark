@@ -123,7 +123,14 @@ def ref_pattern(topics) -> re.Pattern | None:
 REWRITE = [("installed software", re.compile(r"(?i)consult the system's software catalog and identify"),
             "Identify"),
            ("installed software", re.compile(r"(?i)consult the software catalog and identify"),
-            "Identify")]
+            "Identify"),
+           # Resource selection's step 3 says "Choose from what survives" -- survives the
+           # elimination in step 2, which is the one step that reads the supplied queue table
+           # and is therefore the one step this arm drops. The instruction is still wanted
+           # (the bare arm must recall the limits instead of being handed them); only the
+           # back-reference to the deleted step has to go.
+           ("target system", re.compile(r"Choose from what survives, and state"),
+            "Choose a queue, and state")]
 
 
 def head_of(line: str) -> str:
@@ -325,6 +332,32 @@ def strip_prompt(prompt: str, subtask: str, arm: str) -> tuple[str, list[dict]]:
                 at = m.start() + m.group(0).index("(")
                 edits.append((f"({new})", f"({old})", at))
                 text = text[:at] + f"({new})" + text[at + 3:]
+
+    # Numbered sub-items are renumbered for the same reason the letters are: a list that runs
+    # "1." then "3." advertises a removed step, and an instruction that opens "work in this
+    # order, and show each step" invites the model to account for the gap. Runs are kept
+    # apart -- a new one starts wherever the indent changes or the number stops increasing --
+    # so two independent lists are not fused into one sequence.
+    runs, prev_ind, prev_n = [], None, None
+    for m in re.finditer(r"(?m)^([ \t]*)(\d{1,2})\.[ \t]", text):
+        ind, n = m.group(1), int(m.group(2))
+        if prev_ind is None or ind != prev_ind or n <= prev_n:
+            runs.append([])
+        runs[-1].append(m)
+        prev_ind, prev_n = ind, n
+    # Applied in DOCUMENT order with a running delta, because --verify un-applies the edit
+    # list in reverse: each `at` must be correct at the moment its own edit is applied.
+    delta = 0
+    for run in runs:
+        for i, m in enumerate(run, 1):
+            old = m.group(2)
+            if int(old) == i:
+                continue
+            new, a = str(i), m.start() + len(m.group(1)) + delta
+            edits.append((new, old, a))
+            text = text[:a] + new + text[a + len(old):]
+            delta += len(new) - len(old)
+
     for new, old, at in edits:
         cuts.append({"edit": [new, old], "at": at,
                      "why": "rewrite:dangling reference or clause relabel"})
