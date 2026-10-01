@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 
 import anthropic
 
@@ -35,6 +36,19 @@ def _get_client() -> anthropic.Anthropic:
 
 
 JUDGE_MODEL = "claude-sonnet-4-6"
+
+# A GENERATION IS NOT A JUDGE CALL AND MUST NOT INHERIT ITS DEADLINE. `_get_client` sets 60s,
+# which is right for grading one answer and far too short here: before the generator writes a
+# word of the reference it has to echo the ENTIRE sample back inside a JSON string, worked
+# example included. GROMACS carries the longest vendored deck in the corpus at 164 lines, 60%
+# longer than the next, and all three of its Input-preparation anchors raised APITimeoutError
+# on every attempt (measured: 121s, i.e. the 60s deadline plus the SDK's one retry). Each was
+# recorded as `<empty>` and dropped, which is the whole of why Input preparation shipped 21 of
+# 24 and why all three losses were the same application.
+#
+# 300s is not a guess: `judge/checks.py` already calls `.with_options(timeout=300)` for its own
+# long extraction calls, so this matches a deadline the repo has already found workable.
+GEN_TIMEOUT_S = 300.0
 
 
 def _text_of(msg) -> str:
@@ -328,7 +342,7 @@ def generate_trinity_sample(subtask: str, goal: str, domain: str, system: str,
         # 9000: an Input-preparation reference can be a complete multi-file input deck
         # (nekRS needs .par + .re2 + .udf + .oudf), which truncated mid-JSON at 5000 and
         # returned an empty sample on every retry.
-        msg = _get_client().messages.create(
+        msg = _get_client().with_options(timeout=GEN_TIMEOUT_S).messages.create(
             model=JUDGE_MODEL, max_tokens=9000, temperature=1.0,
             messages=[{"role": "user", "content": p}])
         r = _last_json_object(msg.content[0].text)
@@ -338,6 +352,14 @@ def generate_trinity_sample(subtask: str, goal: str, domain: str, system: str,
         if isinstance(r, dict) and r.get("prompt"):
             return {"prompt": str(r["prompt"]).strip(),
                     "reference": str(r.get("reference", "")).strip()}
-    except Exception:
-        pass
+    except Exception as e:
+        # NEVER SILENTLY. This was a bare `pass`, so a timeout, an expired token and a malformed
+        # response were indistinguishable: all three became {"prompt": ""}, `generate.work()`
+        # retried into the same wall MAX_RETRIES times, and the row was written out marked
+        # `<empty>` with nothing anywhere naming the cause. Three GROMACS anchors sat in exactly
+        # that state across two corpus versions, and the reason turned out to be a 60s deadline
+        # -- one line of stderr would have said so the first time. The empty sentinel the caller
+        # depends on is still returned; only the silence is removed.
+        print(f"  [generate_trinity_sample] {subtask} {system}: "
+              f"{type(e).__name__}: {str(e)[:160]}", file=sys.stderr, flush=True)
     return {"prompt": "", "reference": ""}

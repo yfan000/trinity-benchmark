@@ -32,7 +32,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from benchmark import prompt as judge
-from benchmark._run_base import ask, MODELS  # noqa: E402
+from benchmark._run_base import (ask_messages, check_registries,  # noqa: E402
+                                 MODELS, STYLES)
 from benchmark.generate import grading_key, physical_system  # noqa: E402
 from benchmark.task_spec import SUBTASKS  # noqa: E402
 
@@ -42,7 +43,9 @@ SAMPLES = TRIN / f"samples_{VER}.jsonl"
 ANSWERS = TRIN / f"answers_{VER}.jsonl"
 GRADES = TRIN / f"grades_{VER}.jsonl"
 # Minerva 504s under load; three earlier runs degraded from 25/min to 3/min on it.
-WORKERS = {"nemotron-3-ultra": 2}
+# Both Minerva models get the low cap, not just nemotron: the 504s cluster on the
+# ENDPOINT under load, not on one model.
+WORKERS = {"nemotron-3-ultra": 2, "inkling-bf16": 2}
 DEFAULT_WORKERS = 5
 TARGETS = ["gpt-oss-120b", "gemma-4-31b", "llama-3.1-8b", "nemotron-3-ultra"]
 
@@ -62,6 +65,12 @@ def key(r: dict) -> tuple:
 
 
 def phase_answer(models: list[str]) -> None:
+    # Fail before spending, not after. Both registry defects that cost a run this week were
+    # invisible until the answers (or the grades) came back wrong.
+    if (bad := check_registries()):
+        for b in bad:
+            print(f"  REGISTRY: {b}", file=sys.stderr)
+        sys.exit("aborting: model registries disagree; see benchmark/_run_base.check_registries")
     samples = load(SAMPLES)
     have = {key(r) for r in load(ANSWERS) if r.get("answer") and not r.get("error")}
     lock, t0 = threading.Lock(), time.perf_counter()
@@ -77,10 +86,15 @@ def phase_answer(models: list[str]) -> None:
         done, buf = 0, []
 
         def one(s):
-            a, e = ask(m, s["prompt"])
+            a, e, meta = ask_messages(
+                m, [{"role": "user", "content": STYLES["plain"] + s["prompt"]}])
+            # `meta` is recorded on every row, not just successful ones: EXPERIMENT_CHECKLIST
+            # section 9 asks for tokens, latency, truncations and failed requests, and the
+            # distinction that matters most is finish_reason -- an empty answer at
+            # finish_reason="length" is our token budget, not the model being wrong.
             return {"model": m, "subtask": s["subtask"], "app": s["app"],
                     "system": s["system"], "domain": s["domain"],
-                    "answer": a, "error": e}
+                    "answer": a, "error": e, **meta}
 
         with ThreadPoolExecutor(max_workers=w) as pool:
             for fut in as_completed([pool.submit(one, s) for s in jobs]):
@@ -99,8 +113,55 @@ def phase_answer(models: list[str]) -> None:
                     if done % 10 == 0:
                         print(f"   {done}/{len(jobs)}  {time.perf_counter()-t0:.0f}s", flush=True)
         append(ANSWERS, buf)
-    n = len([r for r in load(ANSWERS) if r.get("answer")])
+    # A SHORT ARM MUST BE LOUD. An errored call is deliberately never persisted, so that a 504
+    # is not scored as a zero -- but that also makes a missing cell invisible, and every
+    # downstream percentage then carries a silently wrong denominator. inkling lost 7 cells
+    # this way with nothing but a log line recording it.
+    #
+    # Completeness is judged PER MODEL against the sample count, never by comparing a total
+    # against this invocation's model list: a single-model backfill would otherwise compare 132
+    # expected against every model's rows and report a negative shortfall.
+    import collections
+    rows = [r for r in load(ANSWERS) if r.get("answer")]
+    by_model = collections.Counter(r["model"] for r in rows)
+    want_each = len(samples)
+    short = {m: want_each - c for m, c in by_model.items() if c < want_each}
+    short.update({m: want_each for m in models if m not in by_model})
+    n = len(rows)
     print(f"\n{n} answers on file -> {ANSWERS}")
+    for m, c in sorted(by_model.items()):
+        print(f"  {m:<20}{c:>4}/{want_each}" + ("   SHORT" if c < want_each else ""))
+    if short:
+        have = {(r["model"], r["subtask"], r["app"], r["system"]) for r in rows}
+        miss = [(m, s["subtask"], s["app"], s["system"]) for m in short for s in samples
+                if (m, s["subtask"], s["app"], s["system"]) not in have]
+        print(f"\n  *** SHORT ARM: {sum(short.values())} cells missing "
+              f"across {len(short)} model(s) ***")
+        for k in miss[:12]:
+            print(f"      {k[0]:<18}{k[1]:<20}{k[2]}@{k[3]}")
+        if len(miss) > 12:
+            print(f"      ... and {len(miss)-12} more")
+        print("  Re-run the same command to backfill; resume picks up only the gaps.")
+    # Rows collected before the instrumentation landed carry no meta and never will. Counting
+    # them separately keeps an old corpus from looking like broken instrumentation.
+    withmeta = [r for r in rows if r.get("finish_reason") is not None]
+    manifest = TRIN / f"manifest_{VER}.json"
+    manifest.write_text(json.dumps({
+        "version": VER, "samples": want_each,
+        "expected_per_model": want_each,
+        "by_model": dict(sorted(by_model.items())),
+        "short_by_model": short, "total_answered": n,
+        "rows_with_metadata": len(withmeta), "rows_without_metadata": n - len(withmeta),
+        "finish_reason": dict(collections.Counter(r["finish_reason"] for r in withmeta)),
+        "temperature": sorted({r.get("temperature") for r in withmeta}, key=str),
+        "max_tokens_by_model": {m: sorted({r.get("max_tokens") for r in withmeta
+                                           if r["model"] == m}, key=str)
+                                for m in sorted({r["model"] for r in withmeta})},
+        "tokens_in": sum(r.get("prompt_tokens") or 0 for r in withmeta),
+        "tokens_out": sum(r.get("output_tokens") or 0 for r in withmeta),
+        "latency_s_total": round(sum(r.get("latency_s") or 0 for r in withmeta), 1),
+    }, indent=1, default=str))
+    print(f"  manifest -> {manifest.name}")
 
 
 def phase_grade(workers: int) -> None:

@@ -48,6 +48,15 @@ JUDGES = {
                     "max_tokens": 6000, "temperature": None, "reasoning": True},
     "gpt56terra":  {"provider": "argo", "model": "gpt56terra",
                     "max_tokens": 16384, "temperature": None, "reasoning": True},
+    # Same GPT-5.6 family and tier as gpt56terra, so it takes the same settings. Registered
+    # after a run of 528 cells returned "unknown judge 'gpt56sol'" on every one: the model is
+    # live (confirmed via GET /v1/models, which lists gpt56sol and gpt56luna alongside
+    # gpt56terra) and answers through `config.argo_auth()`, but the judge roster is a SECOND
+    # registry independent of `benchmark._run_base.MODELS` and `config.ARGO_MODELS`, and only
+    # this one gates grading. Smoke-testing the model through the answering client proves
+    # nothing about whether it can judge.
+    "gpt56sol":    {"provider": "argo", "model": "gpt56sol",
+                    "max_tokens": 16384, "temperature": None, "reasoning": True},
     "gpt5":        {"provider": "argo", "model": "gpt5",
                     "max_tokens": 16384, "temperature": None, "reasoning": True},
     "gpto3":       {"provider": "argo", "model": "gpto3",

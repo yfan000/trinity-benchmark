@@ -1,0 +1,152 @@
+{
+ "frozen": "2026-10-01",
+ "what_this_is": "The protocol frozen before test-set evaluation. Anything that changes a hash below invalidates the freeze and must be recorded as a new one. Per EXPERIMENT_CHECKLIST section 2, the protocol must not be modified after examining final test results.",
+ "git": {
+  "commit": "8eadd1d64cc3d7951945d0e43b8da151c2ed0277",
+  "branch": "experiment/augmentation-ablation",
+  "dirty": true
+ },
+ "rubric": {
+  "id": "r34",
+  "parent": "r33",
+  "files": {
+   "_common.yaml": "b0b2bfae0cbe",
+   "batch_job_creation/_common.yaml": "5e2045a9eb62",
+   "batch_job_creation/slurm.yaml": "4873ea85b7b4",
+   "input_preparation/_common.yaml": "327cdb6b66ee",
+   "input_preparation/gromacs.yaml": "5976b4b214c6",
+   "input_preparation/hpl.yaml": "083d0b37aa39",
+   "input_preparation/nekrs.yaml": "58fdd7c56ad6",
+   "input_preparation/qe.yaml": "a6356d609791",
+   "resource_selection/_common.yaml": "92003a29a88d",
+   "software_selection/_common.yaml": "b52d6dceeeb7"
+  }
+ },
+ "scoring": {
+  "rule": "fatal -> 0, major -> 1, minor -> no reduction",
+  "pass": "no fatal AND correctness, completeness, usability all >= 2",
+  "derived_in": "judge/grade.py::derive_scores (Python, never the judge)"
+ },
+ "split": {
+  "design": "Option A, anchor-level",
+  "basis": "every anchor cited in any registry.json rationale is DEV; verified 8 of 9 cited anchors are the SUBSET, the 9th is qmcpack@perlmutter",
+  "dev": [
+   "alphafold@perlmutter",
+   "gromacs@sirius",
+   "hpl@crux",
+   "lammps@polaris",
+   "nekrs@polaris",
+   "nwchem@polaris",
+   "pytorch@sophia",
+   "qe@aurora",
+   "qmcpack@aurora",
+   "vllm@perlmutter",
+   "qmcpack@perlmutter"
+  ],
+  "test": [
+   "chai_lab@aurora",
+   "cp2k@aurora",
+   "deepspeed@sophia",
+   "gromacs@aurora",
+   "gromacs@polaris",
+   "hacc@aurora",
+   "hacc@perlmutter",
+   "hacc@polaris",
+   "hpl@aurora",
+   "lammps@aurora",
+   "lammps@crux",
+   "lammps@sirius",
+   "moose@polaris",
+   "namd@polaris",
+   "nek5000@aurora",
+   "nekrs@aurora",
+   "nwchem@aurora",
+   "openmm@aurora",
+   "openmm@perlmutter",
+   "qe@crux",
+   "qe@sirius",
+   "qmcpack@polaris",
+   "qmcpack@sirius",
+   "qmcpack@sophia",
+   "vllm@polaris"
+  ],
+  "test_anchor_prompts": {
+   "Software selection": 25,
+   "Input preparation": 13,
+   "Resource selection": 25,
+   "Batch job creation": 25
+  }
+ },
+ "arms": {
+  "ladder": [
+   "bare",
+   "cat",
+   "rich"
+  ],
+  "cat_derived_from": "rich (so cat->rich isolates the worked example)",
+  "contract_layer": "present in cat and rich, absent from bare; NOT measured as a rung, so the bare->cat catalog effect on Input preparation is 'catalog facts + format contract'",
+  "samples": {
+   "bare": "53b2cf972586",
+   "cat": "7d2825bb434f",
+   "rich": "01b3abd9a6aa"
+  }
+ },
+ "generation": {
+  "benchmark/generate.py": "c5849eb5d4cd",
+  "benchmark/prompt.py": "092047778b70",
+  "benchmark/strip.py": "f1d3519911f2",
+  "benchmark/arm.py": "20248770ca48",
+  "benchmark/arm_restruct.py": "9302b57fd561",
+  "benchmark/task_spec.py": "b8eecceda2b0"
+ },
+ "decoding": {
+  "temperature": 0.0,
+  "temperature_sent_to": "sophia, minerva (Argo returns HTTP 400 and is omitted)",
+  "max_tokens": {
+   "default": 4096,
+   "reasoning": 16384
+  },
+  "reasoning_models": [
+   "claudeopus48",
+   "gemini35flash",
+   "gpt-oss-120b",
+   "gpt-oss-20b",
+   "gpt56terra",
+   "inkling-bf16",
+   "nemotron-3-ultra"
+  ],
+  "resolved_per_model": {
+   "claudeopus48": 16384,
+   "gemini35flash": 16384,
+   "gemma-4-31b": 4096,
+   "gpt-oss-120b": 16384,
+   "gpt-oss-20b": 16384,
+   "gpt56terra": 16384,
+   "inkling-bf16": 16384,
+   "llama-3.1-8b": 4096,
+   "llama-3.3-70b": 4096,
+   "nemotron-3-ultra": 16384
+  },
+  "deterministic": false,
+  "note": "temperature is honoured but does not give reproducibility on reasoning models (vLLM batching); the judge refuses the parameter entirely"
+ },
+ "replication": {
+  "G": 1,
+  "J": 1,
+  "known_variance": {
+   "model_resample": "58 of 161 failing cells recovered on a plain redraw = 11% of all cells, one direction only",
+   "judge_repeat": "2.1pp pass rate, 12 of 141 verdicts, measured on an earlier judge; unmeasured for gpt56sol"
+  }
+ },
+ "judge": {
+  "model": "gpt56sol",
+  "mode": "skill",
+  "validation": "none \u2014 accepted as a stated limitation"
+ },
+ "not_measured": [
+  "monetary cost",
+  "judge repeat-disagreement for gpt56sol",
+  "contract-layer contribution",
+  "execution validation"
+ ]
+}

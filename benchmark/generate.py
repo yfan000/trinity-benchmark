@@ -55,11 +55,28 @@ OUT = TRIN / "samples.jsonl"
 SECTIONS = ("Task", "Workload", "Instructions", "Output")
 
 
+# THE RESTRUCTURED SKELETON RENAMES ONE OF THE FOUR, AND THE RESUME GUARD BELOW TURNS ON IT.
+# `arm_restruct.build` emits REQUIRED WORKFLOW where the generator wrote Instructions, and since
+# `--no-restructure` defaults off that skeleton is what a BASE corpus carries. Without the alias
+# `has_section(p, "Instructions")` is False on every restructured Input-prep prompt, so `done`
+# never retains one and all of them are regenerated on every run -- at temperature 1.0, which is
+# precisely the prompt-rewriting noise `benchmark/arm.py` exists to keep out of the measurement.
+# Measured on v10: a run intended to rebuild 10 anchors rewrote 31, moving 21 prompts that were
+# supposed to stay byte-identical.
+#
+# Spelled to match `benchmark.strip.SECTION_ALIASES`, which needs the same mapping for the same
+# reason. The duplication is deliberate: strip imports arm_restruct, which imports this module,
+# so importing back would close a cycle -- worse than repeating two words in two places.
+SECTION_ALIASES = {"Instructions": ("REQUIRED WORKFLOW",)}
+
+
 def has_section(prompt: str, name: str) -> bool:
-    """Accept "Name:", "**Name:**" and "## Name" heading styles."""
+    """Accept "Name:", "**Name:**" and "## Name" styles, and the restructured alias."""
     import re as _re
-    return bool(_re.search(rf"(?:^|\n)\s*(?:#+\s*|\*\*)?{name}\b\s*:?\s*(?:\*\*)?\s*(?:\n|$|[A-Z])",
-                           prompt, _re.I))
+    return any(
+        _re.search(rf"(?:^|\n)\s*(?:#+\s*|\*\*)?{n}\b\s*:?\s*(?:\*\*)?\s*(?:\n|$|[A-Z])",
+                   prompt, _re.I)
+        for n in (name, *SECTION_ALIASES.get(name, ())))
 MAX_RETRIES = 3
 
 
@@ -850,6 +867,89 @@ def _placeholder_names(system: str, app: str, cmd: str) -> list[str]:
     return out
 
 
+# Angle-bracket tokens a catalog run_command uses for the RESOURCE decision. Resource selection
+# carries these forward as concrete numbers and the lead sentence below already tells the model
+# to substitute them, so they are not the defect this list exists to find.
+_RESOURCE_TOKENS = {"nprocs", "ppn", "nranks", "ntasks", "nnodes", "nodes", "ranks", "nthreads",
+                    "depth", "ngpus", "gpus"}
+_ANGLE = re.compile(r"<([A-Za-z][\w-]*)>")
+
+
+def _unbound_placeholders(cmd: str) -> list[str]:
+    """`<...>` tokens in a run_command that NOTHING in the prompt gives a value for.
+
+    DISTINCT FROM `_placeholder_names`, AND IT HAS TO BE. That function answers "which concrete
+    filename in this line is the catalog's smoke-test name rather than this workload's?" — it
+    needs a declared input extension to compare against, and returns [] when the catalog
+    declares none. This one answers the opposite question: which token has NO value anywhere,
+    so that any answer must invent one? Folding the two together is what hid the worst case:
+    hacc@aurora declares no `required_inputs` at all, so `exts` is empty, so `_placeholder_names`
+    returns before it could ever have seen `<input_params>`.
+
+    Three Batch anchors carry one, and `_normalise_prefixes` cannot reach any of them because it
+    rewrites OPTIONS with an argument (`-deffnm md`) while these are bare positionals:
+
+        nek5000@aurora   mpiexec -n <nprocs> --ppn <ppn> ./nek5000 <casename>
+        nekrs@polaris    ... nekrs --setup <casename> --backend CUDA
+        hacc@aurora      mpiexec -n 6 --ppn 6 CabanaPIC <input_params>
+
+    `<nprocs>` and `<ppn>` are NOT reported: Resource selection decided the node and rank counts
+    and the carry-forward states them, so the existing lead sentence already resolves those. Only
+    `<casename>` and `<input_params>` name something no block of the prompt supplies, which is
+    the whole difference between a substitution the subtask is testing and a value the model is
+    forced to invent and is then graded on.
+    """
+    out = []
+    for m in _ANGLE.finditer(cmd):
+        if m.group(1).lower().strip("_") in _RESOURCE_TOKENS:
+            continue
+        if m.group(0) not in out:
+            out.append(m.group(0))
+    return out
+
+
+def _placeholder_unexplained(prompt: str, system: str, app: str) -> list[str]:
+    """Unbound `<...>` tokens from THIS APP'S run_command that the delivered prompt leaves
+    with nothing explaining them.
+
+    SCOPED TO THE CATALOG'S OWN TOKENS, not to every `<...>` in the prompt. The site
+    conventions block legitimately carries `-l filesystems=<list>` and `-A <project>`, which
+    are templates the agent fills from the supplied account and filesystem lists; a scan of the
+    whole prompt reports those on all six anchors and buries the one real finding.
+
+    `_app_setup` names every one and says how to resolve it — but that sentence sits inside a
+    block the generator TRANSCRIBES rather than pastes. `benchmark/strip.py`'s header records
+    the same property from the other direction ("`_input_spec()`'s text appears verbatim on 1 of
+    5 lines in most rows"), and at temperature 1.0 the sentence is sometimes simply dropped.
+
+    Measured on the v10 rebuild: 5 of the 6 affected anchors carried the guidance in the
+    generator's own words — "`<model_path>` is a placeholder — derive a consistent value from
+    the input file stem" — and nekrs@polaris carried none at all, shipping `<casename>` in the
+    launch line exactly as before the fix. Putting the requirement in the generator's input is
+    therefore not enough on its own; it has to be CHECKED in the output, which is what lets the
+    existing retry loop ask again, the same way it already does for a leak or a lost section.
+    """
+    d = app_yaml(system, app) or {}
+    if not d.get("run_command"):
+        return []
+    expected = _unbound_placeholders(_normalise_prefixes(
+        app, " ".join(str(d["run_command"]).split())))
+    out = []
+    for tok in expected:
+        # Explained if ANY occurrence sits near the words the generator actually reaches for.
+        # It words this three ways across the six anchors and none of them is the sentence
+        # `_app_setup` supplies: "`<model_path>` is a placeholder — derive a consistent value",
+        # "derive <casename> from the input files named in the Workload", and, on nekrs@polaris,
+        # "the casename is derived from the input files" -- which does not repeat the bracketed
+        # token at all. Matching only the literal wording we sent reports five of six anchors as
+        # broken when every one of them is correct, so this matches the CONCEPT, and fires only
+        # when the guidance is absent outright.
+        if not any(re.search(r"(?i)placeholder|deriv", prompt[max(0, m.start() - 350):m.end() + 350])
+                   for m in re.finditer(re.escape(tok), prompt)):
+            out.append(tok)
+    return out
+
+
 def _app_setup(system: str, app: str) -> str:
     """The site's module lines and launcher for this application.
 
@@ -904,6 +1004,18 @@ def _app_setup(system: str, app: str) -> str:
                        "consistently throughout")
         else:
             lead += "; substitute the input file named in the Workload"
+        # A BARE POSITIONAL IS NOT A FILENAME AND IS NOT A RANK COUNT, so neither clause above
+        # reaches it. Left unsaid, `./nek5000 <casename>` gives the model a token it must fill
+        # from nothing: three Batch anchors were graded on a value the prompt never supplied.
+        if (unbound := _unbound_placeholders(cmd)):
+            n = len(unbound)
+            lead += ("; " + ", ".join(f"`{x}`" for x in unbound)
+                     + f" {'are' if n > 1 else 'is'} a catalog placeholder that no part of this "
+                       "prompt supplies a value for — derive "
+                     + ("each" if n > 1 else "it")
+                     + " from the input files the Workload names (a case stem is the filename "
+                       "without its extension), or if the Workload names none, choose a value "
+                       "and use it consistently everywhere the script refers to it")
         out.append(lead + "):")
         out.append("  " + cmd)
     if d.get("binary"):
@@ -1165,7 +1277,12 @@ def input_scaling(system: str, app: str, terms: list[str]) -> str:
 # anchor — see `--leak-audit`.
 _SECTION_HEADS = ("instructions", "output", "task", "workload", "target system",
                   "physical system", "your task", "deliverable",
-                  "input file format", "system context")
+                  "input file format", "system context",
+                  # "build defaults" is BOTH a supplied heading (below) and a section head, and
+                  # it has to be both. As a supplied heading it starts a skip; as a section head
+                  # it also TERMINATES one, which is what the mechanical trap documented above
+                  # requires of any heading that can follow another supplied block.
+                  "build defaults")
 SUPPLIED_HEADINGS = ("installed software", "available software", "software catalog",
                      "installed applications", "available applications",
                      "required input files", "input files required", "file inventory",
@@ -1175,7 +1292,18 @@ SUPPLIED_HEADINGS = ("installed software", "available software", "software catal
                      # for a different application. Both necessarily contain #PBS/#SBATCH
                      # lines and a real account, which is the whole point of supplying them.
                      "scheduler conventions", "site conventions", "worked example",
-                     "example script", "reference script", "example input", "example deck")
+                     "example script", "reference script", "example input", "example deck",
+                     # WE SUPPLY THIS BLOCK AND THEN FLAGGED OUR OWN TEXT IN IT. `build_defaults`
+                     # renders the catalog's `scaling_notes` verbatim, and gromacs@polaris records
+                     # "For multi-node, use gmx_mpi with 1 rank per GPU" -- which is a Resource
+                     # selection leak term. The generator reproduced the block exactly as the
+                     # instructions demand, the leak check flagged it, all three retries
+                     # reproduced it again, and the anchor was dropped from the corpus. That is
+                     # why Resource selection shipped 35 of 36 rather than a full set.
+                     # Deliberately NOT extended to "target system": the queue table is also
+                     # supplied, but nothing has been measured to leak from it, and the
+                     # conservative direction is to exempt only what is shown to need it.
+                     "build defaults")
 
 
 def strip_catalog(prompt: str) -> str:
@@ -1354,8 +1482,13 @@ def main() -> int:
                      if not (prior and t.lower() in name.lower())]
             # prose leak patterns apply everywhere; they are about concluding the
             # answer in narrative, which is not specific to numeric subtasks
+            # `needs_machine_spec` belongs here and was the one omission. It is the flag that
+            # renders BOTH the machine specification and the build defaults, so Resource
+            # selection -- the only subtask setting it and none of the other three -- was the
+            # only subtask whose prompt was leak-checked WITHOUT first removing the blocks we
+            # deliberately supplied. Its own build-defaults text then read as a leak.
             supplies = any(spec.get(f) for f in ("needs_software_list", "needs_input_spec",
-                                                 "needs_app_setup"))
+                                                 "needs_app_setup", "needs_machine_spec"))
             checked = strip_catalog(r["prompt"]) if supplies else r["prompt"]
             bad = leaks(checked, terms, True)
             # The account pattern was written when the account was WITHHELD. It is now
@@ -1366,6 +1499,11 @@ def main() -> int:
                 bad = [b for b in bad
                        if not re.match(r"(?i)\s*(project\s+)?(account|allocation)\s*[:=]", b)]
             bad += [f"missing section {k}" for k in SECTIONS if not has_section(r["prompt"], k)]
+            # Scoped to the subtask that receives a launch command at all; a `<...>` token
+            # anywhere else is not this check's business.
+            if spec.get("needs_app_setup"):
+                bad += [f"unexplained placeholder {t}"
+                        for t in _placeholder_unexplained(r["prompt"], sysn, app)]
             if not bad:
                 break
         return job, r, bad

@@ -79,7 +79,19 @@ MAX_TOKENS = 4096  # job scripts and input decks are long; truncation reads as a
 # comparable with anything produced after this line. v8 is frozen, so those stand as collected;
 # v9 onward runs at 16384. Do not pool the two.
 REASONING_MAX_TOKENS = 16384
-REASONING_MODELS = {"nemotron-3-ultra", "gpt-oss-120b"}
+# inkling-bf16 ADDED 2026-10-01, the same drift one model later. config.py listed it as a
+# reasoning model; this set did not, so `max_tokens_for` gave it 4096 while its Minerva
+# sibling nemotron got 16384. Measured on the rich arm before adding it: a 2,026-char prompt
+# answered fine at 4096, a 10,570-char one returned ZERO characters in 136s, and the identical
+# prompt at 16384 returned 3,364 characters in 100s. Nothing already collected changes --
+# inkling has never been run, and nemotron was already in this set at 16384.
+# The Argo entries are here for the frontier-model BASELINE (plan section 9). They are
+# reasoning models, config says so, and without them an answering run would give them 4096 --
+# the identical failure inkling hit. They are unused as answering models to date, so adding
+# them changes no collected result; as JUDGES they take their budget from judge/client.JUDGES
+# and are unaffected either way.
+REASONING_MODELS = {"nemotron-3-ultra", "gpt-oss-120b", "gpt-oss-20b", "inkling-bf16",
+                    "claudeopus48", "gpt56terra", "gemini35flash"}
 
 
 def max_tokens_for(model: str) -> int:
@@ -104,6 +116,39 @@ STYLES = {
 }
 
 
+# FOUR REGISTRIES NAME MODELS IN THIS REPO AND NOTHING KEPT THEM IN STEP. On 2026-09-30/10-01
+# two of them cost a run outright:
+#
+#   judge/client.py:JUDGES        omitted gpt56sol -> 528 grade cells failed with
+#                                 "unknown judge 'gpt56sol'" after the model had been
+#                                 smoke-tested successfully through the ANSWERING client
+#   _run_base.REASONING_MODELS    omitted inkling-bf16 while config.REASONING_MODELS listed
+#                                 it -> max_tokens_for returned 4096 instead of 16384 and the
+#                                 model returned ZERO characters on every long prompt
+#
+# The file already recorded the same drift hitting gpt-oss-120b a month earlier: "the two sets
+# disagree because this one keys on SHORT names and that one on full model ids, so neither
+# lookup ever saw the other." Recording it did not prevent the next occurrence; an assertion
+# does. Benign divergence is expected -- config lists Argo JUDGE models that never reach the
+# answering path -- so only models this module can actually dispatch are checked.
+def check_registries() -> list[str]:
+    """Registry disagreements that would change what a run measures. Empty list means clean."""
+    # config keys on the FULL model id, this module on the short name -- the precise mismatch
+    # that hid the gpt-oss-120b and inkling-bf16 defects. Check BOTH spellings, or the checker
+    # reproduces the bug it exists to catch.
+    bad = []
+    for short, (_kind, full) in MODELS.items():
+        in_cfg = short in config.REASONING_MODELS or full in config.REASONING_MODELS
+        in_run = short in REASONING_MODELS
+        if in_cfg and not in_run:
+            bad.append(f"{short}: config lists it as a reasoning model, _run_base does not -> "
+                       f"max_tokens {MAX_TOKENS} instead of {REASONING_MAX_TOKENS}; it will "
+                       f"return empty generations on long prompts")
+        if in_run and not in_cfg:
+            bad.append(f"{short}: _run_base lists it as a reasoning model, config does not")
+    return bad
+
+
 def endpoint(kind: str) -> tuple[str, dict]:
     if kind == "sophia":
         return config.SOPHIA_URL, {"Authorization": f"Bearer {config.ALCF_TOKEN}"}
@@ -116,15 +161,64 @@ def endpoint(kind: str) -> tuple[str, dict]:
 
 
 def ask(model: str, prompt: str, style: str = "plain") -> tuple[str, str]:
-    """Return (answer, error). One retry, since a transient 5xx should not score as failure."""
+    """Return (answer, error). One retry, since a transient 5xx should not score as failure.
+
+    A one-turn wrapper over `ask_messages`, deliberately. The repair loop needs to send a
+    conversation, and the alternative -- a second function with its own copy of the endpoint
+    lookup, the token budget and the three-attempt retry -- is how two request paths drift
+    apart until only one of them handles `finish_reason == "length"`.
+    """
+    txt, err, _meta = ask_messages(model, [{"role": "user", "content": STYLES[style] + prompt}])
+    return txt, err
+
+
+# DECODING IS SET EXPLICITLY, NOT INHERITED. Until 2026-10-01 no temperature was sent at all,
+# so every answer in v8-v10 was decoded at whatever the endpoint happened to default to -- a
+# value nobody recorded and the facility can change without telling us. That makes
+# EXPERIMENT_CHECKLIST section 1 ("record decoding parameters") unsatisfiable after the fact.
+#
+# Measured before setting it: temperature IS honoured on Sophia/Minerva (gpt-oss-120b at
+# temperature=2 scattered its chain-of-thought until 2 of 3 calls returned empty, while
+# temperature=0 answered every time). It does NOT buy reproducibility for reasoning models --
+# vLLM's continuous batching varies grouping between calls -- so this is provenance and
+# variance reduction, not determinism.
+#
+# Argo REFUSES it: `temperature=0` returns HTTP 400 "Unsupported value: 'temperature'", the
+# same case judge/client.py:44 records for OpenAI reasoning models. So it is sent only to the
+# open-weight endpoints.
+TEMPERATURE = 0.0
+
+
+def ask_messages(model: str, messages: list[dict]) -> tuple[str, str, dict]:
+    """Return (answer, error, meta) for a full conversation.
+
+    `messages` is sent as given: the caller owns roles and ordering, including whatever style
+    preamble it wants on the first user turn. Nothing is prepended here, because a repair turn
+    re-sends an earlier user message that already carries one.
+
+    `meta` carries what the run has to record and previously threw away: token counts, latency,
+    the finish reason and the RESOLVED decoding parameters. Without finish_reason an empty
+    answer is indistinguishable from a budget-exhausted one -- the failure that cost inkling an
+    entire arm and gpt-oss five answers across v8/v9 -- and without the resolved max_tokens
+    nothing records that inkling ran at 4096 while its Minerva sibling ran at 16384.
+    """
     kind, full = MODELS[model]
     url, hdr = endpoint(kind)
+    mt = max_tokens_for(model)
     body = {"model": full,
-            "messages": [{"role": "user", "content": STYLES[style] + prompt}],
-            "max_tokens": max_tokens_for(model)}
+            "messages": messages,
+            "max_tokens": mt}
     if kind == "argo":
         body["user"] = config.ARGO_USER
+    else:
+        body["temperature"] = TEMPERATURE
+    meta = {"endpoint": kind, "max_tokens": mt,
+            "temperature": body.get("temperature"), "attempts": 0,
+            "prompt_tokens": None, "output_tokens": None, "total_tokens": None,
+            "finish_reason": None, "latency_s": None}
+    t0 = time.perf_counter()
     for attempt in (1, 2, 3):
+        meta["attempts"] = attempt
         try:
             r = httpx.post(url.rstrip("/") + "/chat/completions",
                            headers={**hdr, "Content-Type": "application/json"},
@@ -133,9 +227,15 @@ def ask(model: str, prompt: str, style: str = "plain") -> tuple[str, str]:
                 if attempt < 3:
                     time.sleep(5 * attempt)   # back off; 504s cluster when a node is busy
                     continue
-                return "", f"HTTP {r.status_code}: {r.text[:120]}"
+                meta["latency_s"] = round(time.perf_counter() - t0, 1)
+                return "", f"HTTP {r.status_code}: {r.text[:120]}", meta
             d = r.json()
+            u = d.get("usage") or {}
+            meta.update(prompt_tokens=u.get("prompt_tokens"),
+                        output_tokens=u.get("completion_tokens"),
+                        total_tokens=u.get("total_tokens"))
             ch = (d.get("choices") or [{}])[0]
+            meta["finish_reason"] = ch.get("finish_reason")
             msg = ch.get("message") or {}
             txt = (msg.get("content") or msg.get("reasoning_content") or "").strip()
             # finish_reason="length" means the budget ran out mid-answer. Reasoning length
@@ -147,13 +247,16 @@ def ask(model: str, prompt: str, style: str = "plain") -> tuple[str, str]:
             if not txt and attempt < 3:
                 time.sleep(3 * attempt)
                 continue
-            return txt, ("" if txt else "empty generation")
+            meta["latency_s"] = round(time.perf_counter() - t0, 1)
+            return txt, ("" if txt else "empty generation"), meta
         except Exception as e:
             if attempt < 3:
                 time.sleep(5 * attempt)
                 continue
-            return "", f"{type(e).__name__}: {str(e)[:110]}"
-    return "", "exhausted retries"
+            meta["latency_s"] = round(time.perf_counter() - t0, 1)
+            return "", f"{type(e).__name__}: {str(e)[:110]}", meta
+    meta["latency_s"] = round(time.perf_counter() - t0, 1)
+    return "", "exhausted retries", meta
 
 
 def load(path: Path) -> list[dict]:

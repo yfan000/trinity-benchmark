@@ -53,6 +53,12 @@ TRIN = ROOT / "data" / "corpus" / __import__("os").environ.get("TRINITY_CORPUS",
 # Corpus-version prefix follows $TRINITY_CORPUS, like the directory. Hardcoding "v8" here
 # made this tool read v8 filenames out of whatever directory it was pointed at.
 _CV = __import__("os").environ.get("TRINITY_CORPUS", "v8")
+# WHICH ARM AN ARM IS STRIPPED FROM IS PART OF THE EXPERIMENT, not an implementation detail.
+# `cat` is derived from `rich`, not `base`, so that `cat -> rich` isolates the worked example
+# with the contract layer held constant in both. Derived from `base` instead, that rung would
+# bundle the example together with the contract on Input preparation -- the thinnest and most
+# delicate measurement in the ladder. The contract is instead absorbed into `bare -> cat`,
+# where the catalog effect is large enough that it cannot change the sign.
 SRC = TRIN / f"samples_{_CV}base.jsonl"
 
 # Heading names the generator emits, in the three styles it uses: "## Name", "**Name:**", "Name:".
@@ -491,8 +497,16 @@ def main() -> int:
     ap.add_argument("--verify", action="store_true")
     ap.add_argument("--show", nargs=3, metavar=("ARM", "APP", "SYSTEM"))
     ap.add_argument("--arms", default="bare,cat")
+    ap.add_argument("--src", default=None,
+                    help="arm to strip FROM (default: base). `cat` is derived from `rich`.")
     a = ap.parse_args()
     arms = a.arms.split(",")
+    if a.src:
+        global SRC
+        SRC = TRIN / f"samples_{_CV}{a.src}.jsonl"
+        if not SRC.exists():
+            ap.error(f"no such source arm: {SRC.name}")
+        print(f"  source arm: {SRC.name}")
 
     if a.show:
         arm, app, system = a.show

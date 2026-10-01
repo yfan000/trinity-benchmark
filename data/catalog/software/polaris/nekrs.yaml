@@ -43,7 +43,7 @@ aliases: ["nekrs", "nek-rs", "nekrs-gpu"]
 input_detection:
   extensions: [".par", ".re2", ".udf", ".oudf"]
   filenames: []
-  content_markers: ["[GENERAL]", "[MESH]", "[VELOCITY]", "[PRESSURE]"]
+  content_markers: ["[GENERAL]", "[MESH]", "[FLUID VELOCITY]", "[FLUID PRESSURE]"]
 
 # --- Smart defaults ---
 defaults:

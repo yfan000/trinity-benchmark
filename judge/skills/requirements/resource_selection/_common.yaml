@@ -75,7 +75,13 @@ requirements:
     claim: "Where the catalog records no build default, the rank and GPU layout is still
             plausible for the hardware STATED IN THE PROMPT — not more ranks per node than
             there are cores, not more GPUs per node than the machine has. Judge against the
-            hardware, never against a default that does not exist."
+            hardware, never against a default that does not exist.
+            NOT APPLICABLE where `defaults.ppn` IS recorded (r34): that case belongs to
+            RES.common.ranks_match_build_defaults, which decides it in code. Return
+            not_applicable rather than a second opinion. A build default that exceeds the
+            machine's own GPU count is a catalog defect, not an answer defect, and no
+            allocation can satisfy both rules at once.
+            "
     decided_by: judge
     dimension: correctness
     severity: major
@@ -152,7 +158,13 @@ requirements:
             guidance: silently following it is fully correct. Fire only when the chosen
             layout conflicts with it — for example keeping 8 ranks on a 4-GPU node when the
             guidance says one rank per GPU. Not mentioning the guidance is NOT a violation,
-            and neither is omitting advice that does not bear on the allocation."
+            and neither is omitting advice that does not bear on the allocation.
+            PRECEDENCE (r34): where the catalog records `defaults.ppn`, a ranks-per-node
+            value matching it NEVER violates this rule, however the scaling prose reads.
+            `defaults.ppn` is a structured field recording how this site built the code;
+            scaling_notes is free prose and is demonstrably unreliable about the hardware.
+            Judge only what the guidance says about matters the build default does not fix.
+            "
     decided_by: judge
     dimension: correctness
     severity: minor
@@ -178,7 +190,12 @@ requirements:
             Mark violated only when the choice defies common sense — hundreds of nodes for a
             two-atom molecule, a single node and half an hour for a 500,000-atom production
             run, more ranks than there is work to divide. Do NOT mark violated because a
-            different size would have been better, or because the choice is not optimal."
+            different size would have been better, or because the choice is not optimal.
+            AN ALLOCATION REDUCED TO SATISFY A QUEUE LIMIT IS NOT ABSURD FOR BEING SMALL
+            (r34): where the node count was cut to fit a queue maximum, or raised to meet a
+            queue minimum, judge the result against the workload as it now stands, never
+            against the allocation the answer started from.
+            "
     decided_by: judge
     dimension: correctness
     severity: major

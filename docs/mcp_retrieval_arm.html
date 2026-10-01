@@ -1,0 +1,400 @@
+<meta charset="utf-8">
+<title>MCP Retrieval Arm</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: single measured column; data tables and callouts break the measure, prose does not. */
+:root{
+  --paper:#f7f8fa; --ink:#15191f; --ink-soft:#55606e; --ink-faint:#8b96a4;
+  --rule:#dde2e9; --panel:#ffffff; --panel-2:#eef1f5;
+  --accent:#0f5f6b; --accent-soft:#d7e8ea;
+  --warn:#8a5a00; --warn-soft:#f6e9cf;
+  --stop:#8c2f2a; --stop-soft:#f4dedc;
+  --ok:#1f5d3a; --ok-soft:#d9eadf;
+  --serif:"IBM Plex Serif",Georgia,"Times New Roman",serif;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#11141a; --ink:#e6eaf0; --ink-soft:#a3aebd; --ink-faint:#6f7b8b;
+  --rule:#272d38; --panel:#171c24; --panel-2:#1d232d;
+  --accent:#5fc6d4; --accent-soft:#12323a;
+  --warn:#e0a94a; --warn-soft:#352a14;
+  --stop:#e2847d; --stop-soft:#361f1e;
+  --ok:#6fc48f; --ok-soft:#16301f;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --paper:#11141a; --ink:#e6eaf0; --ink-soft:#a3aebd; --ink-faint:#6f7b8b;
+  --rule:#272d38; --panel:#171c24; --panel-2:#1d232d;
+  --accent:#5fc6d4; --accent-soft:#12323a;
+  --warn:#e0a94a; --warn-soft:#352a14;
+  --stop:#e2847d; --stop-soft:#361f1e;
+  --ok:#6fc48f; --ok-soft:#16301f;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);
+  font-size:16px;line-height:1.65;margin:0}
+.wrap{max-width:860px;margin:0 auto;padding-inline:20px;padding-block:48px 72px}
+h1,h2,h3{text-wrap:balance;font-family:var(--serif);font-weight:600;line-height:1.22;margin:0}
+h1{font-size:clamp(1.9rem,5.2vw,2.7rem);letter-spacing:-.015em}
+h2{font-size:clamp(1.25rem,3.2vw,1.55rem);margin-block:0 .6rem}
+h3{font-size:1.02rem;font-family:var(--sans);font-weight:600;margin-block:0 .35rem}
+p{margin:0 0 .9rem;max-width:68ch}
+a{color:var(--accent)}
+code,.mono{font-family:var(--mono);font-size:.875em}
+code{background:var(--panel-2);padding:.08em .34em;border-radius:3px;
+  overflow-wrap:anywhere}
+
+header.head{border-bottom:2px solid var(--ink);padding-bottom:1.4rem;margin-bottom:.4rem}
+.eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.13em;
+  text-transform:uppercase;color:var(--ink-faint);margin-bottom:.7rem}
+.standfirst{font-family:var(--serif);font-size:1.12rem;font-style:italic;
+  color:var(--ink-soft);max-width:60ch;margin-top:.8rem}
+.statusbar{display:flex;flex-wrap:wrap;gap:.45rem .55rem;margin-top:1.1rem}
+.chip{font-family:var(--mono);font-size:.72rem;border:1px solid var(--rule);
+  background:var(--panel);padding:.2rem .5rem;border-radius:2px;color:var(--ink-soft)}
+.chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+
+section{margin-top:2.6rem}
+.sec-n{font-family:var(--mono);font-size:.74rem;color:var(--ink-faint);
+  letter-spacing:.1em;display:block;margin-bottom:.3rem}
+
+.quote{border-left:3px solid var(--accent);background:var(--panel);
+  padding:.85rem 1rem;margin:1.1rem 0;font-family:var(--mono);font-size:.8rem;
+  line-height:1.6;color:var(--ink-soft);overflow-x:auto}
+.quote b{color:var(--ink);font-weight:500}
+
+.scroll{overflow-x:auto;margin:1.2rem 0;border:1px solid var(--rule);
+  border-radius:4px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:620px}
+th,td{text-align:left;padding:.6rem .75rem;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-family:var(--mono);font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--ink-faint);font-weight:500;background:var(--panel-2);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+td.num{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.q{font-family:var(--mono);font-size:.8rem}
+.hit{color:var(--ok);font-weight:500}
+.miss{color:var(--stop);font-weight:500}
+.flag{color:var(--warn);font-weight:500}
+
+.findings{display:grid;gap:.9rem;margin-top:1.2rem;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+.finding{border:1px solid var(--rule);background:var(--panel);border-radius:4px;
+  padding:.95rem 1rem;min-width:0}
+.finding .lbl{font-family:var(--mono);font-size:.68rem;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ink-faint);margin-bottom:.4rem}
+.finding p{margin:0;font-size:.9rem;max-width:none}
+.finding.risk{border-left:3px solid var(--warn)}
+.finding.good{border-left:3px solid var(--ok)}
+
+/* floor / treatment / ceiling schematic — a design diagram, not a results chart */
+.scale{border:1px solid var(--rule);background:var(--panel);border-radius:4px;
+  padding:1.3rem 1.1rem 1.1rem;margin:1.3rem 0}
+.scale .cap{font-family:var(--mono);font-size:.7rem;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-faint);margin-bottom:1.1rem}
+.track{position:relative;height:5px;background:linear-gradient(90deg,var(--panel-2),var(--accent-soft));
+  border-radius:3px;margin:0 0 .3rem}
+.stops{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.6rem;margin-top:1rem}
+.stop{min-width:0}
+.stop .pin{width:11px;height:11px;border-radius:50%;background:var(--ink-faint);
+  margin-bottom:.55rem;border:2px solid var(--paper);box-shadow:0 0 0 1px var(--ink-faint)}
+.stop.t .pin{background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.stop .nm{font-family:var(--mono);font-size:.8rem;font-weight:500;color:var(--ink)}
+.stop .rl{font-size:.74rem;color:var(--ink-faint);text-transform:uppercase;
+  letter-spacing:.07em;font-family:var(--mono)}
+.stop p{font-size:.84rem;margin:.4rem 0 0;color:var(--ink-soft);max-width:none}
+.outcomes{display:grid;gap:.6rem;margin-top:1.2rem;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.outcome{font-size:.85rem;padding:.6rem .75rem;border-radius:3px;min-width:0}
+.outcome.a{background:var(--ok-soft);border:1px solid var(--ok)}
+.outcome.b{background:var(--panel-2);border:1px solid var(--rule)}
+.outcome b{font-family:var(--mono);font-size:.78rem;display:block;margin-bottom:.15rem}
+
+ul.clean{margin:.5rem 0 1rem;padding-left:1.1rem;max-width:68ch}
+ul.clean li{margin-bottom:.45rem}
+ul.clean li::marker{color:var(--ink-faint)}
+
+.kill{border:1px solid var(--stop);background:var(--stop-soft);border-radius:4px;
+  padding:1rem 1.1rem;margin-top:1.1rem}
+.kill .lbl{font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--stop);margin-bottom:.55rem}
+.kill ul{margin:0;padding-left:1.1rem}
+.kill li{margin-bottom:.4rem;font-size:.9rem}
+.kill li:last-child{margin-bottom:0}
+
+.precedent{display:grid;gap:.9rem;margin-top:1rem;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.prec{border:1px solid var(--rule);border-left:3px solid var(--warn);
+  background:var(--panel);border-radius:4px;padding:.9rem 1rem;min-width:0}
+.prec .nm{font-family:var(--mono);font-size:.78rem;color:var(--ink);margin-bottom:.3rem}
+.prec .delta{font-family:var(--mono);font-size:1.05rem;color:var(--warn);
+  font-variant-numeric:tabular-nums;margin:.3rem 0}
+.prec p{font-size:.85rem;margin:0;color:var(--ink-soft);max-width:none}
+
+footer{margin-top:3rem;padding-top:1.1rem;border-top:1px solid var(--rule);
+  font-family:var(--mono);font-size:.74rem;color:var(--ink-faint)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+
+<header class="head">
+  <div class="eyebrow">Trinity benchmark · proposal · 2026-09-30</div>
+  <h1>MCP Retrieval Arm</h1>
+  <p class="standfirst">Adding ALCF's documentation retrieval to the benchmark is a fifth arm,
+  not an improvement to the existing four. Here is what it would measure, what the probe
+  already shows, and the conditions under which it is not worth building.</p>
+  <div class="statusbar">
+    <span class="chip on">Status: proposal</span>
+    <span class="chip">Probed live 2026-09-30</span>
+    <span class="chip">No answers collected</span>
+    <span class="chip">Blocked on v10 controls</span>
+  </div>
+</header>
+
+<section>
+  <span class="sec-n">01</span>
+  <h2>Why this cannot be folded into <code>rich</code></h2>
+  <p>Two places in the codebase put retrieval out of scope on purpose.</p>
+  <div class="quote">
+    <b>benchmark/generate.py:157</b><br>
+    "The version STRING is a fact the catalog holds; what changed between versions is
+    knowledge, and supplying it is retrieval."<br><br>
+    <b>benchmark/generate.py:184</b><br>
+    "Retrieval is what AskHPC does and what this benchmark deliberately does not, so treat
+    this as a cue, not a lookup."
+  </div>
+  <p>That exclusion carries weight. Every arm differs from its sibling by a block of text
+  spliced in at a fixed anchor or deleted from one, and <code>--verify</code> proves the
+  difference is exactly that block. An arm that lets a model fetch breaks the property that
+  licenses the comparison: two runs would no longer differ by a known string, and the delta
+  would no longer be attributable to anything.</p>
+  <p>The question is still worth asking. The error taxonomy already names retrieval of real
+  documentation as the untested intervention for Class C2, invented syntax — eleven
+  <code>no_invented_keywords</code> violations in the rich arm, nekRS <code>[STATISTICS]</code>,
+  QMCPACK <code>targetWalkers</code>, GROMACS <code>vdw-type</code>. Nothing in the corpus
+  prices it.</p>
+</section>
+
+<section>
+  <span class="sec-n">02</span>
+  <h2>What the service is</h2>
+  <p><code>https://ask.alcf.anl.gov/mcp</code> is a Model Context Protocol server ALCF already
+  runs. No token, no account, no install beyond a client. It exposes exactly one tool.</p>
+  <div class="quote">
+retrieve_alcf_docs(query, top_k, include_images)<br>
+  "Search HPC documentation across multiple facilities and return relevant contexts."<br><br>
+transport  streamable HTTP via fastmcp Client(url)   —   fastmcp 4.0.10 already installed<br>
+returns    ranked chunks carrying `score:`, `Source:` and an «UNTRUSTED_CONTENT» marker
+  </div>
+</section>
+
+<section>
+  <span class="sec-n">03</span>
+  <h2>Probe results</h2>
+  <p>Measured against the live service, <code>top_k=3</code>. Facility counts are mentions in
+  the returned text. Limit figures are hour values the retrieval actually contained.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr>
+        <th>Query</th><th>Chars</th><th>~Tokens</th><th>Facility mentions</th><th>Limit figures</th>
+      </tr></thead>
+      <tbody>
+        <tr>
+          <td class="q">Polaris debug queue max walltime + node limits</td>
+          <td class="num">12,861</td><td class="num">3,215</td>
+          <td class="q">polaris 10 · <span class="flag">frontier 13</span></td>
+          <td class="miss">none</td>
+        </tr>
+        <tr>
+          <td class="q">Polaris production queue limits <b>table</b> walltime</td>
+          <td class="num">13,266</td><td class="num">3,316</td>
+          <td class="q">polaris 21 · aurora 4</td>
+          <td class="hit">1 · 3 · 24</td>
+        </tr>
+        <tr>
+          <td class="q">What modules to load for GROMACS on Polaris</td>
+          <td class="num">8,541</td><td class="num">2,135</td>
+          <td class="q">polaris 12 · <span class="flag">perlmutter 9</span></td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td class="q">Aurora max walltime for the prod queue</td>
+          <td class="num">13,981</td><td class="num">3,495</td>
+          <td class="q">aurora 32 · polaris 2</td>
+          <td class="hit">24</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="findings">
+    <div class="finding risk">
+      <div class="lbl">Finding 1 · recall</div>
+      <p>On the service's own demo question, 12.8k characters contained no policy limit for the
+      Polaris debug queue. The only "1 hour" was a tutorial example. Our catalog records
+      <code>max_walltime: 3600</code>, so a model would reach the right number by the wrong
+      route. The queue table came back as prose describing its columns, not its rows.</p>
+    </div>
+    <div class="finding risk">
+      <div class="lbl">Finding 2 · phrasing</div>
+      <p>Naming the artifact — "production queue limits <b>table</b>" — surfaced
+      <code>1/24/3</code>. The natural phrasing surfaced nothing. Any arm built on this has to
+      fix query construction deterministically, or it measures phrasing luck.</p>
+    </div>
+    <div class="finding risk">
+      <div class="lbl">Finding 3 · cross-facility</div>
+      <p>A Polaris question returned more Frontier text than Polaris text. A GROMACS-on-Polaris
+      question returned nine Perlmutter mentions. Taxonomy C6 is cross-facility contamination.
+      Retrieval would introduce it rather than fail to prevent it, and
+      <code>BATCH.common.correct_dialect</code> is the rule that absorbs it.</p>
+    </div>
+    <div class="finding risk">
+      <div class="lbl">Finding 4 · trust boundary</div>
+      <p>Six <code>«UNTRUSTED_CONTENT»</code> markers in one response. ALCF labels retrieved
+      text as data, not instructions. Splicing it into a graded prompt opens a prompt-injection
+      surface the benchmark does not currently have.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <span class="sec-n">04</span>
+  <h2>Design</h2>
+  <h3>Primary arm: <code>mcpctx</code>, retrieved context injected deterministically</h3>
+  <p>Models in this benchmark have no tools. Giving them live tool access is a substantial
+  harness change and adds per-model variance in how many calls each makes, which is a second
+  uncontrolled variable. So the first arm pre-retrieves and splices, the same way
+  <code>rich</code> splices the format contract: a deterministic query template per
+  <span class="mono">(app, system, subtask)</span>, three chunks, inserted at a fixed anchor and
+  labelled as retrieved and untrusted.</p>
+  <p>That keeps every property the method rests on — paired prompts, a known inserted string,
+  and a <code>--verify</code> that strips it back to the base byte for byte. It tests retrieved
+  context. It does not test agency, and the write-up should say so.</p>
+
+  <div class="scale">
+    <div class="cap">Derive from bare, not rich — what the arm would measure</div>
+    <div class="track"></div>
+    <div class="stops">
+      <div class="stop">
+        <div class="pin"></div>
+        <div class="rl">Floor</div>
+        <div class="nm">bare</div>
+        <p>Queue table, module lines and file inventory all withheld.</p>
+      </div>
+      <div class="stop t">
+        <div class="pin"></div>
+        <div class="rl">Treatment</div>
+        <div class="nm">bare + mcpctx</div>
+        <p>Same material withheld; retrieval supplied in its place.</p>
+      </div>
+      <div class="stop">
+        <div class="pin"></div>
+        <div class="rl">Ceiling</div>
+        <div class="nm">rich</div>
+        <p>Curated context supplied, as published.</p>
+      </div>
+    </div>
+    <div class="outcomes">
+      <div class="outcome a"><b>If treatment → ceiling</b>Retrieval substitutes for curation.
+      A strong result, and the reason to run this.</div>
+      <div class="outcome b"><b>If treatment → floor</b>Retrieval does not work for this task.
+      Equally worth knowing, and what Finding 1 predicts for the queue rules.</div>
+    </div>
+  </div>
+
+  <p><code>bare</code> withholds exactly what <code>knowledge_dependence.yaml</code> classes as
+  <span class="mono">supplied</span>, on the grounds that "Queue tables are not recallable".
+  That makes it the right control: both bounds already exist, so the treatment is interpretable
+  the day it lands.</p>
+  <h3>Follow-up: <code>mcpagent</code>, live tool access</h3>
+  <p>Worth building only if <code>mcpctx</code> moves something. It tests whether a model asks
+  the right question, rather than whether it can read an answer handed to it.</p>
+</section>
+
+<section>
+  <span class="sec-n">05</span>
+  <h2>Pre-registered endpoints</h2>
+  <p>Fixed before any answer exists, following the convention
+  <code>knowledge_dependence.yaml</code> sets for itself: it has to exist before the answers do.</p>
+  <ul class="clean">
+    <li><b>Primary.</b> <code>INP.common.no_invented_keywords</code> pass rate on the three
+    anchors with a vendored grammar (gromacs, qe, nekrs), where
+    <code>audit/grammar_check</code> can check the judge independently. This is the rule
+    Class C2 predicts retrieval should move.</li>
+    <li><b>Guard rail.</b> <code>BATCH.common.correct_dialect</code> and
+    <code>SOFT.common.correct_application</code> must not regress. Finding 3 says
+    cross-facility contamination is the live risk, and this is where it lands.</li>
+    <li><b>Secondary.</b> <code>RES.common.queue_exists</code>,
+    <code>nodes_within_queue_limits</code>, <code>walltime_within_queue_limit</code> — does
+    retrieval recover the queue facts <code>bare</code> withholds?</li>
+    <li><b>Report pass/fail, not violation counts</b>, per the censoring caveat.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="sec-n">06</span>
+  <h2>Two precedents that predict backfire</h2>
+  <p>Both are in this repository, both measured, and both are the same shape as adding more
+  supplied material. Neither forbids the experiment. Both make the guard rails mandatory.</p>
+  <div class="precedent">
+    <div class="prec">
+      <div class="nm">v3 grounding instruction</div>
+      <div class="delta">2/30 → 6/28</div>
+      <p>Telling a model to ground every claim in supplied material taught it that a sparse
+      entry disqualifies a code. Wrong-application picks doubled.</p>
+    </div>
+    <div class="prec">
+      <div class="nm">nekRS closed section list</div>
+      <div class="delta">3 → 4 violated</div>
+      <p>Closing a list relocated invention rather than stopping it. Retrieved documentation is
+      a larger, noisier version of the same move.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <span class="sec-n">07</span>
+  <h2>Cost, and when to stop</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Item</th><th>Quantity</th><th>Note</th></tr></thead>
+      <tbody>
+        <tr><td>Answers</td><td class="num">528</td><td>132 anchors × 4 models, per arm</td></tr>
+        <tr><td>Retrieval</td><td class="num">132</td><td>one query per anchor, ~3.2k tokens each</td></tr>
+        <tr><td>Prompt growth</td><td class="num">~0.4M</td><td>tokens across the arm</td></tr>
+        <tr><td>Grading</td><td class="num">528 × k</td><td>k=3 for a measurement; k=1 is a look</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Prompt growth is the real cost. Around 3.2k tokens per anchor is comparable to the entire
+  current Input-prep prompt. Whether <code>top_k=1</code> or <code>2</code> retains the signal
+  is worth measuring first, though Finding 1 suggests chunk ranking is not reliable enough to
+  cut blindly.</p>
+  <div class="kill">
+    <div class="lbl">Stop conditions, fixed now</div>
+    <ul>
+      <li>If the deterministic query template cannot surface queue limits on more than half the
+      anchors, the secondary endpoint is dead on arrival and only the C2 question remains.</li>
+      <li>If <code>correct_dialect</code> regresses, retrieval is importing C6 and the arm costs
+      more than it buys.</li>
+      <li>If retrieved chunks routinely exceed the prompt budget that made GROMACS Input-prep
+      time out at 60s, the arm is expensive in wall-clock as well as tokens.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <span class="sec-n">08</span>
+  <h2>Next step</h2>
+  <p>Do not build this until the v10 bare and rich numbers land. They are the control this arm
+  is measured against, and they are being collected now.</p>
+</section>
+
+<footer>
+  Probe figures measured against ask.alcf.anl.gov/mcp on 2026-09-30 · reference client:
+  argonne-lcf/Service_Enabled_Science/05_Agentic_Workflows · no answers collected under this proposal
+</footer>
+
+</div>

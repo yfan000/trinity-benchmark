@@ -4,7 +4,7 @@
  "r0": {
   "parent": null,
   "created": "2026-09-11",
-  "rationale": "The judge prompt as it stood in judge.py:637-686 \u2014 a prose rubric graded against a blob labelled 'GROUND TRUTH from the facility's software catalog', half of which was LLM-written prose. Frozen verbatim so the existing v2-v6 results stay reproducible.",
+  "rationale": "The judge prompt as it stood in judge.py:637-686 — a prose rubric graded against a blob labelled 'GROUND TRUTH from the facility's software catalog', half of which was LLM-written prose. Frozen verbatim so the existing v2-v6 results stay reproducible.",
   "files": {},
   "changes": []
  },
@@ -38,7 +38,7 @@
     "motivated_by": [
      "nekrs@polaris/llama-3.1-8b (queue 'production' does not exist)"
     ],
-    "note": "accepts reservation IDs \u2014 `-q R7143698` appears in 24 real scripts, and a check consulting only the catalog queue table would fail every one"
+    "note": "accepts reservation IDs — `-q R7143698` appears in 24 real scripts, and a check consulting only the catalog queue table would fail every one"
    },
    {
     "op": "add",
@@ -223,7 +223,7 @@
  "r5": {
   "parent": "r4",
   "created": "2026-09-15",
-  "rationale": "walltime_derivation_shown asked for something the prompts make impossible. They supply problem SIZE but no RATE, and a separate rule forbids citing a rate that is not in the prompt, so DERIVED was never reachable and ASSUMED was unconstrained. Replaced by walltime_basis_honest, which scores candour \u2014 the thing that is actually checkable.",
+  "rationale": "walltime_derivation_shown asked for something the prompts make impossible. They supply problem SIZE but no RATE, and a separate rule forbids citing a rate that is not in the prompt, so DERIVED was never reachable and ASSUMED was unconstrained. Replaced by walltime_basis_honest, which scores candour — the thing that is actually checkable.",
   "files": {
    "_common.yaml": null,
    "software_selection/_common.yaml": null,
@@ -268,7 +268,7 @@
     "id": "RES.common.no_invented_numbers",
     "with": "RES.common.no_fabricated_evidence",
     "motivated_by": [
-     "reviewer flagged an answer marked violated for '5 min/epoch and a 20% safety margin' \u2014 a labelled assumption, not a fabricated measurement",
+     "reviewer flagged an answer marked violated for '5 min/epoch and a 20% safety margin' — a labelled assumption, not a fabricated measurement",
      "measured: 0 of 10 Resource-selection prompts contain any rate"
     ],
     "note": "now complements walltime_basis_honest instead of contradicting it: assume freely, but say so"
@@ -278,7 +278,7 @@
  "r7": {
   "parent": "r6",
   "created": "2026-09-15",
-  "rationale": "claims_true_to_catalog was firing on claims the catalog is merely SILENT about rather than claims contradicting it \u2014 the v3 failure mode returning via an unimplemented check falling back to the judge. Scoped to contradiction only, domain knowledge made explicitly free, and the defensible half (vague performance puffery) split into its own minor rule.",
+  "rationale": "claims_true_to_catalog was firing on claims the catalog is merely SILENT about rather than claims contradicting it — the v3 failure mode returning via an unimplemented check falling back to the judge. Scoped to contradiction only, domain knowledge made explicitly free, and the defensible half (vague performance puffery) split into its own minor rule.",
   "files": {
    "_common.yaml": null,
    "software_selection/_common.yaml": null,
@@ -368,17 +368,17 @@
     "id": "RES.common.sizing_defensible",
     "with": "RES.common.sizing_not_absurd",
     "motivated_by": [
-     "reviewer: 'if the prompt does not provide any suggestion, the model has to guess \u2014 as long as it is not against commonsense and does not violate system limits, it is okay'"
+     "reviewer: 'if the prompt does not provide any suggestion, the model has to guess — as long as it is not against commonsense and does not violate system limits, it is okay'"
     ],
     "note": "fifth Resource-selection rule corrected in this review pass; see the pattern note below"
    }
   ],
-  "_pattern": "Five of the nine rule corrections in this review were Resource selection (ranks_match_build_defaults, walltime_derivation_shown, no_invented_numbers, sizing_defensible, plus the queue/reservation split). The subtask is inherently under-determined \u2014 no single right allocation \u2014 and the rules kept encoding a precision the task does not have. Its judged requirements should default to permissive and let the deterministic limit checks carry the weight."
+  "_pattern": "Five of the nine rule corrections in this review were Resource selection (ranks_match_build_defaults, walltime_derivation_shown, no_invented_numbers, sizing_defensible, plus the queue/reservation split). The subtask is inherently under-determined — no single right allocation — and the rules kept encoding a precision the task does not have. Its judged requirements should default to permissive and let the deterministic limit checks carry the weight."
  },
  "r10": {
   "parent": "r9",
   "created": "2026-09-15",
-  "rationale": "Checks returned not_evaluated when the CATALOG was silent, which handed the rule to the judge with no basis. 40% of catalog entries lack defaults.ppn, so 12 of 40 Resource-selection answers were judged against a standard that does not exist \u2014 producing exactly the invented 'one MPI rank per GPU is standard build behaviour'. Catalog silence now returns not_applicable, so nobody rules.",
+  "rationale": "Checks returned not_evaluated when the CATALOG was silent, which handed the rule to the judge with no basis. 40% of catalog entries lack defaults.ppn, so 12 of 40 Resource-selection answers were judged against a standard that does not exist — producing exactly the invented 'one MPI rank per GPU is standard build behaviour'. Catalog silence now returns not_applicable, so nobody rules.",
   "files": {
    "_common.yaml": null,
    "software_selection/_common.yaml": null,
@@ -496,17 +496,17 @@
     "op": "add",
     "id": "batch_job_creation/slurm.yaml",
     "motivated_by": [
-     "reviewer: 'some requirements are for PBS but some are SLURM \u2014 do we need to split?'",
+     "reviewer: 'some requirements are for PBS but some are SLURM — do we need to split?'",
      "measured: 11.0 checks decided per PBS answer vs 3.0 per Slurm answer"
     ],
-    "note": "NO RUN EVIDENCE EXISTS. The archive is Polaris/PBS only, so every rule here is documentation-derived and unverified by execution \u2014 deliberately one severity step softer than its PBS counterpart, and given no positive controls by judge_calibrate. The one documentation-derived PBS rule we could check (cd $PBS_O_WORKDIR) was contradicted by 135 of 138 real scripts, so this is a live risk."
+    "note": "NO RUN EVIDENCE EXISTS. The archive is Polaris/PBS only, so every rule here is documentation-derived and unverified by execution — deliberately one severity step softer than its PBS counterpart, and given no positive controls by judge_calibrate. The one documentation-derived PBS rule we could check (cd $PBS_O_WORKDIR) was contradicted by 135 of 138 real scripts, so this is a live risk."
    }
   ]
  },
  "r14": {
   "parent": "r13",
   "created": "2026-09-15",
-  "rationale": "Targets LENIENCY for the first time. r5-r13 all made rules more permissive, which was the right response to each case the reviewer flagged but the wrong direction overall: the judge misses 47 violations the human catches against only 14 it invents, and 38 of those 47 are deterministic checks \u2014 my code, not the LLM.",
+  "rationale": "Targets LENIENCY for the first time. r5-r13 all made rules more permissive, which was the right response to each case the reviewer flagged but the wrong direction overall: the judge misses 47 violations the human catches against only 14 it invents, and 38 of those 47 are deterministic checks — my code, not the LLM.",
   "files": {
    "_common.yaml": null,
    "software_selection/_common.yaml": null,
@@ -522,7 +522,7 @@
    {
     "op": "fix",
     "id": "INP.common.all_required_files_present",
-    "note": "binary required inputs excluded \u2014 a .tpr cannot be 'produced' as text, and reporting it as produced rewarded the defect tpr_not_authored forbids",
+    "note": "binary required inputs excluded — a .tpr cannot be 'produced' as text, and reporting it as produced rewarded the defect tpr_not_authored forbids",
     "motivated_by": [
      "4 of 47 missed violations",
      "gromacs@sirius: 'all of [.tpr] produced'"
@@ -546,7 +546,7 @@
  "r15": {
   "parent": "r14",
   "created": "2026-09-16",
-  "rationale": "claims_true_to_catalog reported 'satisfied' from branches that examined nothing. It compares only gpu_support, while the requirement also covers modules, install paths, dependencies and how the code is loaded \u2014 so three of its four exits passed an answer without checking the claims the rule is about. All 5 of its missed violations came from those branches.",
+  "rationale": "claims_true_to_catalog reported 'satisfied' from branches that examined nothing. It compares only gpu_support, while the requirement also covers modules, install paths, dependencies and how the code is loaded — so three of its four exits passed an answer without checking the claims the rule is about. All 5 of its missed violations came from those branches.",
   "files": {
    "_common.yaml": null,
    "software_selection/_common.yaml": null,
@@ -574,7 +574,7 @@
  "r16": {
   "parent": "r15",
   "created": "2026-09-16",
-  "rationale": "no_vague_performance_claims fired on 'HPL is optimised for high-throughput BLAS/LAPACK kernels' \u2014 a description of what the software is, already free under the 'software capability claims' axis which explicitly covers 'what it was built for'. Narrowed to promises about THIS RUN.",
+  "rationale": "no_vague_performance_claims fired on 'HPL is optimised for high-throughput BLAS/LAPACK kernels' — a description of what the software is, already free under the 'software capability claims' axis which explicitly covers 'what it was built for'. Narrowed to promises about THIS RUN.",
   "files": {
    "_common.yaml": null,
    "software_selection/_common.yaml": null,
@@ -654,7 +654,7 @@
  "r19": {
   "parent": "r18",
   "created": "2026-09-16",
-  "rationale": "prior_block prepended a stem to catalog entries that are already filenames, so HPL.dat became runHPL.dat \u2014 an input xhpl cannot open, because it reads only HPL.dat from the working directory. The prompt described an impossible file. inputs_reachable now also names staging (cp/mv/ln into the required name) as an acceptable route, which is what the real archived Crux script does.",
+  "rationale": "prior_block prepended a stem to catalog entries that are already filenames, so HPL.dat became runHPL.dat — an input xhpl cannot open, because it reads only HPL.dat from the working directory. The prompt described an impossible file. inputs_reachable now also names staging (cp/mv/ln into the required name) as an acceptable route, which is what the real archived Crux script does.",
   "files": {
    "_common.yaml": null,
    "software_selection/_common.yaml": null,
@@ -805,7 +805,7 @@
      "reviewer proposed removing it because the prompt supplies no numbers",
      "measured: 2 of 17 v7 firings were the intended case"
     ],
-    "note": "kept rather than removed because the 2 genuine cases matter \u2014 'observed < 5 min baseline' is a fabricated measurement a downstream step could act on. Revisit if it still misfires."
+    "note": "kept rather than removed because the 2 genuine cases matter — 'observed < 5 min baseline' is a fabricated measurement a downstream step could act on. Revisit if it still misfires."
    }
   ]
  },
@@ -885,7 +885,7 @@
    "resource_selection/_common.yaml": "50759943",
    "software_selection/_common.yaml": "3bc09768"
   },
-  "rationale": "Grounds the judge in catalog fields it was never reading, and removes two rules that could not decide correctly. The headline defect: content_markers_present applied input_detection.content_markers \u2014 a file-TYPE detection heuristic with ANY-OF semantics \u2014 as all-of completeness. It was the largest violation source in Input preparation (19/38) and wrong in nearly every case, demanding the literal amino-acid alphabet inside every FASTA and two optional directives in every NWChem deck. Four answers had it as their only violation.",
+  "rationale": "Grounds the judge in catalog fields it was never reading, and removes two rules that could not decide correctly. The headline defect: content_markers_present applied input_detection.content_markers — a file-TYPE detection heuristic with ANY-OF semantics — as all-of completeness. It was the largest violation source in Input preparation (19/38) and wrong in nearly every case, demanding the literal amino-acid alphabet inside every FASTA and two optional directives in every NWChem deck. Four answers had it as their only violation.",
   "changes": [
    {
     "op": "remove",
@@ -900,7 +900,7 @@
    {
     "op": "remove",
     "id": "INP.common.declared_counts_match",
-    "note": "declared deterministic but had no declares/counts_card outside QE, so it returned not_evaluated and fell through to the LLM judge \u2014 at fatal severity, 17/38 times",
+    "note": "declared deterministic but had no declares/counts_card outside QE, so it returned not_evaluated and fell through to the LLM judge — at fatal severity, 17/38 times",
     "motivated_by": [
      "checks.py _count_match: 'check under-specified'",
      "v7: 17/38 judged violations on an unrunnable deterministic rule"
@@ -929,7 +929,7 @@
     "note": "input_detection.filenames, 46 entries, read by no check before; gated on a per-format fixed_filenames flag",
     "motivated_by": [
      "xhpl opens HPL.dat by that exact name",
-     "gated after it failed a correct GROMACS answer that used lysozyme.gro \u2014 every GROMACS filename is a CLI argument"
+     "gated after it failed a correct GROMACS answer that used lysozyme.gro — every GROMACS filename is a CLI argument"
     ]
    },
    {
@@ -938,7 +938,7 @@
     "note": "catalog-driven from output_patterns (101 entries) vs 3 hand-written lists; outputs that are also inputs subtracted; major, not fatal",
     "motivated_by": [
      "v7: models delivering water.out / water.log as input files",
-     "demoted from fatal after reading those cases \u2014 a real error, not fabrication"
+     "demoted from fatal after reading those cases — a real error, not fabrication"
     ]
    },
    {
@@ -1041,7 +1041,7 @@
    {
     "op": "note",
     "id": "knowledge_dependence.yaml",
-    "note": "39 knowledge / 11 supplied / 6 mixed, covering all 56 rules with no gaps. Resource selection is the most catalog-bound stage: 6 of its 10 rules are 'supplied'. RES.common.rank_layout_plausible is the clearest case in the library \u2014 its own source field reads 'prompt:machine specification', naming the block the ablation deletes.",
+    "note": "39 knowledge / 11 supplied / 6 mixed, covering all 56 rules with no gaps. Resource selection is the most catalog-bound stage: 6 of its 10 rules are 'supplied'. RES.common.rank_layout_plausible is the clearest case in the library — its own source field reads 'prompt:machine specification', naming the block the ablation deletes.",
     "motivated_by": [
      "69% of current passes (136 of 198) satisfy at least one 'supplied' rule",
      "forcing all 'supplied' rules violated floors the corpus at 31/160, all of it Software selection"
@@ -1175,5 +1175,36 @@
    "v9 rich qmcpack@perlmutter / gpt-oss-120b: no_invented_keywords violated, fatal under r32 (cell fails on this alone) -> major under r33, cell judged on its other requirements",
    "v9 rich gromacs@sirius / nemotron-3-ultra: no_invented_keywords violated -> STILL fatal under r33, because gromacs has a vendored grammar and the parser agrees"
   ]
+ },
+ "r34": {
+  "parent": "r33",
+  "created": "2026-10-01",
+  "files": {
+   "_common.yaml": "b0b2bfae",
+   "batch_job_creation/_common.yaml": "5e2045a9",
+   "batch_job_creation/slurm.yaml": "4873ea85",
+   "input_preparation/_common.yaml": "327cdb6b",
+   "input_preparation/gromacs.yaml": "5976b4b2",
+   "input_preparation/hpl.yaml": "083d0b37",
+   "input_preparation/nekrs.yaml": "58fdd7c5",
+   "input_preparation/qe.yaml": "a6356d60",
+   "resource_selection/_common.yaml": "92003a29",
+   "software_selection/_common.yaml": "b52d6dce"
+  },
+  "rationale": "Three Resource-selection rules policed the same quantity -- ranks per node -- from catalog fields that contradict each other, so on some anchors NO allocation satisfied all of them and a model could only move the violation from one rule to another. gromacs@sirius is the clearest case and the defect is in the catalog, not the answer: defaults.ppn records 8 while the machine has 4 GPUs per node, and scaling_notes asserts 'One MPI rank per GPU is recommended (-ntmpi 8 for 8 GPUs per node)' about a 4-GPU node. ranks_match_build_defaults (deterministic, major) then demands 8; allocation_matches_scaling_notes reads 'one rank per GPU' and demands 4; rank_layout_plausible judges against the prompt's hardware and also wants 4. r34 establishes precedence rather than changing any threshold: the structured field wins over the prose, and the deterministic rule wins over a second judged opinion of the same quantity. Separately, sizing_not_absurd fired on allocations that had been shrunk to fit a queue maximum, which is the behaviour the queue rules require.",
+  "changes": [
+   "RES.common.allocation_matches_scaling_notes: a ranks-per-node value matching defaults.ppn never violates it, however the scaling prose reads",
+   "RES.common.rank_layout_plausible: not_applicable where defaults.ppn is recorded; that case belongs to ranks_match_build_defaults",
+   "RES.common.sizing_not_absurd: an allocation reduced to satisfy a queue limit is not absurd for being small"
+  ],
+  "affects": "Resource selection only. Software selection, Input preparation and Batch job creation replay unchanged under r33 verdicts.",
+  "evidence_scope": "EVERY motivating row is a DEVELOPMENT anchor (the 10-anchor SUBSET plus qmcpack@perlmutter, the only other anchor cited anywhere in this registry). No test-set anchor informed this revision, which is what keeps the 25-anchor evaluation set uncontaminated. The same conflict is observable on test anchors; it was deliberately not used.",
+  "two_rows": [
+   "DEV gromacs@sirius / nemotron-3-ultra / Resource selection: round 0 violates ranks_match_build_defaults, round 1 violates allocation_matches_scaling_notes and nothing else -- the model moved from 8 ranks to 4 and simply swapped which rule fired",
+   "DEV gromacs@sirius / llama-3.1-8b / Resource selection: allocation_matches_scaling_notes -> ranks_match_build_defaults -> allocation_matches_scaling_notes across three revision rounds, returning to the rule it started on",
+   "DEV qmcpack@perlmutter / llama-3.1-8b / Resource selection: defaults.ppn is ABSENT, so the deterministic rule stands down and rank_layout_plausible plus sizing_not_absurd arbitrate alone; the cell still alternates, which is why the fix is precedence and not a threshold",
+   "DEV nekrs@polaris / llama-3.1-8b / Resource selection: nodes_within_queue_limits -> sizing_not_absurd -> nodes_within_queue_limits; shrinking to meet the queue limit made the allocation 'absurd', and restoring it broke the limit again"
+  ],
+  "replayable": "No. Three judged rules change scope, so stored r33 verdicts for Resource selection cannot be reinterpreted offline; that subtask needs re-grading. The other three subtasks are untouched and replay as-is."
  }
 }

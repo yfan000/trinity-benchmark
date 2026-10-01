@@ -1,0 +1,365 @@
+<meta charset="utf-8">
+<title>Trinity v10 Results</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: measured prose column; charts and tables break the measure. Shares the token
+   system with mcp_retrieval_arm.html so the two documents read as one set. */
+:root{
+  --paper:#f7f8fa; --ink:#15191f; --ink-soft:#55606e; --ink-faint:#8b96a4;
+  --rule:#dde2e9; --panel:#ffffff; --panel-2:#eef1f5;
+  --accent:#0f5f6b; --accent-soft:#d7e8ea;
+  --bare:#9aa6b4; --bare-soft:#e4e8ed;
+  --warn:#8a5a00; --warn-soft:#f6e9cf;
+  --stop:#8c2f2a; --stop-soft:#f4dedc;
+  --serif:"IBM Plex Serif",Georgia,"Times New Roman",serif;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#11141a; --ink:#e6eaf0; --ink-soft:#a3aebd; --ink-faint:#6f7b8b;
+  --rule:#272d38; --panel:#171c24; --panel-2:#1d232d;
+  --accent:#5fc6d4; --accent-soft:#12323a;
+  --bare:#5c6775; --bare-soft:#222832;
+  --warn:#e0a94a; --warn-soft:#352a14;
+  --stop:#e2847d; --stop-soft:#361f1e;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --paper:#11141a; --ink:#e6eaf0; --ink-soft:#a3aebd; --ink-faint:#6f7b8b;
+  --rule:#272d38; --panel:#171c24; --panel-2:#1d232d;
+  --accent:#5fc6d4; --accent-soft:#12323a;
+  --bare:#5c6775; --bare-soft:#222832;
+  --warn:#e0a94a; --warn-soft:#352a14;
+  --stop:#e2847d; --stop-soft:#361f1e;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;
+  line-height:1.65;margin:0}
+.wrap{max-width:880px;margin:0 auto;padding-inline:20px;padding-block:48px 72px}
+h1,h2{text-wrap:balance;font-family:var(--serif);font-weight:600;line-height:1.22;margin:0}
+h1{font-size:clamp(1.9rem,5.2vw,2.7rem);letter-spacing:-.015em}
+h2{font-size:clamp(1.25rem,3.2vw,1.55rem);margin-block:0 .6rem}
+h3{font-family:var(--sans);font-size:1rem;font-weight:600;margin:0 0 .35rem}
+p{margin:0 0 .9rem;max-width:68ch}
+code,.mono{font-family:var(--mono);font-size:.875em}
+code{background:var(--panel-2);padding:.08em .34em;border-radius:3px;overflow-wrap:anywhere}
+
+header.head{border-bottom:2px solid var(--ink);padding-bottom:1.4rem}
+.eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--ink-faint);margin-bottom:.7rem}
+.standfirst{font-family:var(--serif);font-size:1.12rem;font-style:italic;color:var(--ink-soft);
+  max-width:60ch;margin-top:.8rem}
+.statusbar{display:flex;flex-wrap:wrap;gap:.45rem .55rem;margin-top:1.1rem}
+.chip{font-family:var(--mono);font-size:.72rem;border:1px solid var(--rule);background:var(--panel);
+  padding:.2rem .5rem;border-radius:2px;color:var(--ink-soft)}
+.chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+
+section{margin-top:2.6rem}
+.sec-n{font-family:var(--mono);font-size:.74rem;color:var(--ink-faint);letter-spacing:.1em;
+  display:block;margin-bottom:.3rem}
+
+.headline{display:grid;gap:1px;background:var(--rule);border:1px solid var(--rule);
+  border-radius:4px;overflow:hidden;margin-top:1.6rem;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+.hcell{background:var(--panel);padding:1rem 1.1rem;min-width:0}
+.hcell .k{font-family:var(--mono);font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--ink-faint);margin-bottom:.35rem}
+.hcell .v{font-family:var(--mono);font-size:1.75rem;font-weight:600;line-height:1;
+  font-variant-numeric:tabular-nums}
+.hcell .s{font-size:.8rem;color:var(--ink-soft);margin-top:.3rem}
+.hcell.em .v{color:var(--accent)}
+.hcell.flag .v{color:var(--warn)}
+
+/* dumbbell: pass rate 0-100%, bare dot -> rich dot */
+.chart{border:1px solid var(--rule);background:var(--panel);border-radius:4px;
+  padding:1.3rem 1.1rem 1rem;margin:1.3rem 0}
+.chart .cap{font-family:var(--mono);font-size:.7rem;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--ink-faint);margin-bottom:1.3rem}
+.legend{display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1.4rem;font-size:.8rem;
+  color:var(--ink-soft)}
+.legend span{display:flex;align-items:center;gap:.4rem}
+.sw{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+.sw.b{background:var(--bare)} .sw.r{background:var(--accent)}
+.row{margin-bottom:1.5rem}
+.row:last-child{margin-bottom:.4rem}
+.rowhead{display:flex;justify-content:space-between;align-items:baseline;gap:.75rem;
+  margin-bottom:.5rem;flex-wrap:wrap}
+.rowname{font-size:.9rem;font-weight:500}
+.rowdelta{font-family:var(--mono);font-size:.82rem;color:var(--accent);
+  font-variant-numeric:tabular-nums;font-weight:600}
+.rowdelta.low{color:var(--warn)}
+.track{position:relative;height:22px}
+.grid{position:absolute;inset:0;pointer-events:none}
+.grid i{position:absolute;top:0;bottom:0;width:1px;background:var(--rule)}
+.bar{position:absolute;top:10px;height:3px;background:var(--accent);opacity:.45;border-radius:2px}
+.dot{position:absolute;top:5px;width:13px;height:13px;border-radius:50%;margin-left:-6.5px;
+  border:2px solid var(--panel)}
+.dot.b{background:var(--bare)} .dot.r{background:var(--accent)}
+.axis{position:relative;height:1.2rem;margin-top:.3rem;border-top:1px solid var(--rule);
+  padding-top:.3rem}
+.axis i{position:absolute;font-family:var(--mono);font-size:.68rem;color:var(--ink-faint);
+  transform:translateX(-50%);font-variant-numeric:tabular-nums}
+
+.scroll{overflow-x:auto;margin:1.2rem 0;border:1px solid var(--rule);border-radius:4px;
+  background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:560px}
+th,td{text-align:left;padding:.55rem .75rem;border-bottom:1px solid var(--rule)}
+th{font-family:var(--mono);font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--ink-faint);font-weight:500;background:var(--panel-2);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tfoot td{border-top:2px solid var(--ink);border-bottom:none;font-weight:600;
+  background:var(--panel-2)}
+td.num{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.d{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums;
+  color:var(--accent);font-weight:600;white-space:nowrap}
+td.d.low{color:var(--warn)}
+.rulename{font-family:var(--mono);font-size:.78rem}
+
+/* paired bars for rule-level violation counts, scaled to max 121 */
+.rbar{display:flex;flex-direction:column;gap:3px;min-width:150px}
+.rbar div{height:9px;border-radius:2px}
+.rbar .b{background:var(--bare)}
+.rbar .r{background:var(--accent)}
+
+.callout{border:1px solid var(--accent);background:var(--accent-soft);border-radius:4px;
+  padding:1.05rem 1.15rem;margin:1.3rem 0}
+.callout h3{color:var(--accent)}
+.callout p{margin:0;font-size:.92rem;max-width:none;color:var(--ink)}
+.caveat{border:1px solid var(--warn);background:var(--warn-soft);border-radius:4px;
+  padding:1rem 1.15rem;margin-top:1.2rem}
+.caveat .lbl{font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--warn);margin-bottom:.5rem}
+.caveat ul{margin:0;padding-left:1.1rem}
+.caveat li{margin-bottom:.45rem;font-size:.9rem}
+.caveat li:last-child{margin-bottom:0}
+
+.fixed{display:grid;gap:.75rem;margin-top:1.1rem;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.fx{border:1px solid var(--rule);background:var(--panel);border-radius:4px;padding:.8rem .9rem;
+  min-width:0;font-size:.86rem}
+.fx .t{font-family:var(--mono);font-size:.76rem;color:var(--ink);margin-bottom:.25rem}
+.fx p{margin:0;color:var(--ink-soft);font-size:.84rem;max-width:none}
+
+footer{margin-top:3rem;padding-top:1.1rem;border-top:1px solid var(--rule);
+  font-family:var(--mono);font-size:.74rem;color:var(--ink-faint)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+
+<header class="head">
+  <div class="eyebrow">Trinity benchmark · augmentation ablation · 2026-09-30</div>
+  <h1>Trinity v10 Results</h1>
+  <p class="standfirst">The first run on a corpus where every known prompt defect is fixed.
+  Supplying facility context moves three subtasks by about 62 points and leaves the fourth
+  almost where it was.</p>
+  <div class="statusbar">
+    <span class="chip on">132 anchors · 36/24/36/36</span>
+    <span class="chip">4 models</span>
+    <span class="chip">1,056 answers</span>
+    <span class="chip">judge gpt56sol</span>
+    <span class="chip">rubric r33</span>
+    <span class="chip">k=1</span>
+    <span class="chip">0 judge failures</span>
+  </div>
+</header>
+
+<div class="headline">
+  <div class="hcell"><div class="k">bare</div><div class="v">16%</div>
+    <div class="s">82 / 528 cells pass</div></div>
+  <div class="hcell em"><div class="k">rich</div><div class="v">70%</div>
+    <div class="s">367 / 528 cells pass</div></div>
+  <div class="hcell em"><div class="k">delta</div><div class="v">+54</div>
+    <div class="s">percentage points overall</div></div>
+  <div class="hcell flag"><div class="k">input prep</div><div class="v">+16</div>
+    <div class="s">the subtask context does not fix</div></div>
+</div>
+
+<section>
+  <span class="sec-n">01</span>
+  <h2>Pass rate by subtask</h2>
+  <p>A cell passes when no fatal rule fires and correctness, completeness and usability are all
+  at 2. Each line runs from the unaugmented arm to the augmented one.</p>
+
+  <div class="chart">
+    <div class="cap">Pass rate, bare → rich</div>
+    <div class="legend">
+      <span><i class="sw b"></i> bare — facility context withheld</span>
+      <span><i class="sw r"></i> rich — facility context supplied</span>
+    </div>
+
+    <div class="row">
+      <div class="rowhead"><span class="rowname">Software selection</span>
+        <span class="rowdelta">31% → 93%  (+62pp)</span></div>
+      <div class="track">
+        <div class="grid"><i style="left:0"></i><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><i style="left:100%"></i></div>
+        <div class="bar" style="left:31.25%;width:61.81%"></div>
+        <div class="dot b" style="left:31.25%"></div><div class="dot r" style="left:93.06%"></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="rowhead"><span class="rowname">Input preparation</span>
+        <span class="rowdelta low">15% → 30%  (+16pp)</span></div>
+      <div class="track">
+        <div class="grid"><i style="left:0"></i><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><i style="left:100%"></i></div>
+        <div class="bar" style="left:14.58%;width:15.63%"></div>
+        <div class="dot b" style="left:14.58%"></div><div class="dot r" style="left:30.21%"></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="rowhead"><span class="rowname">Resource selection</span>
+        <span class="rowdelta">10% → 73%  (+63pp)</span></div>
+      <div class="track">
+        <div class="grid"><i style="left:0"></i><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><i style="left:100%"></i></div>
+        <div class="bar" style="left:9.72%;width:63.20%"></div>
+        <div class="dot b" style="left:9.72%"></div><div class="dot r" style="left:72.92%"></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="rowhead"><span class="rowname">Batch job creation</span>
+        <span class="rowdelta">6% → 69%  (+62pp)</span></div>
+      <div class="track">
+        <div class="grid"><i style="left:0"></i><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i><i style="left:100%"></i></div>
+        <div class="bar" style="left:6.25%;width:62.50%"></div>
+        <div class="dot b" style="left:6.25%"></div><div class="dot r" style="left:68.75%"></div>
+      </div>
+    </div>
+
+    <div class="axis">
+      <i style="left:0">0%</i><i style="left:25%">25%</i><i style="left:50%">50%</i>
+      <i style="left:75%">75%</i><i style="left:100%">100%</i>
+    </div>
+  </div>
+
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Subtask</th><th>Bare</th><th>Rich</th><th>Delta</th></tr></thead>
+      <tbody>
+        <tr><td>Software selection</td><td class="num">45/144 · 31%</td><td class="num">134/144 · 93%</td><td class="d">+62pp</td></tr>
+        <tr><td>Input preparation</td><td class="num">14/96 · 15%</td><td class="num">29/96 · 30%</td><td class="d low">+16pp</td></tr>
+        <tr><td>Resource selection</td><td class="num">14/144 · 10%</td><td class="num">105/144 · 73%</td><td class="d">+63pp</td></tr>
+        <tr><td>Batch job creation</td><td class="num">9/144 · 6%</td><td class="num">99/144 · 69%</td><td class="d">+62pp</td></tr>
+      </tbody>
+      <tfoot><tr><td>Total</td><td class="num">82/528 · 16%</td><td class="num">367/528 · 70%</td><td class="d">+54pp</td></tr></tfoot>
+    </table>
+  </div>
+</section>
+
+<section>
+  <span class="sec-n">02</span>
+  <h2>By model</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Model</th><th>Bare</th><th>Rich</th><th>Delta</th></tr></thead>
+      <tbody>
+        <tr><td>nemotron-3-ultra</td><td class="num">30/132 · 23%</td><td class="num">113/132 · 86%</td><td class="d">+63pp</td></tr>
+        <tr><td>gemma-4-31b</td><td class="num">33/132 · 25%</td><td class="num">106/132 · 80%</td><td class="d">+55pp</td></tr>
+        <tr><td>gpt-oss-120b</td><td class="num">10/132 · 8%</td><td class="num">91/132 · 69%</td><td class="d">+61pp</td></tr>
+        <tr><td>llama-3.1-8b</td><td class="num">9/132 · 7%</td><td class="num">57/132 · 43%</td><td class="d">+36pp</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Every model gains substantially. llama-3.1-8b gains least and finishes lowest, which is the
+  only place model capacity separates clearly from context.</p>
+</section>
+
+<section>
+  <span class="sec-n">03</span>
+  <h2>Which rules move, and which do not</h2>
+  <p>Violation counts across 528 cells per arm. This is the result the subtask table only hints
+  at.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Rule</th><th>Bare</th><th>Rich</th><th>Change</th><th style="width:170px">Scale</th></tr></thead>
+      <tbody>
+        <tr><td class="rulename">BATCH.common.filesystems_declared</td><td class="num">121</td><td class="num">7</td><td class="d">−114</td>
+          <td><div class="rbar"><div class="b" style="width:100%"></div><div class="r" style="width:5.8%"></div></div></td></tr>
+        <tr><td class="rulename">RES.common.walltime_within_queue_limit</td><td class="num">108</td><td class="num">3</td><td class="d">−105</td>
+          <td><div class="rbar"><div class="b" style="width:89.3%"></div><div class="r" style="width:2.5%"></div></div></td></tr>
+        <tr><td class="rulename">RES.common.queue_exists</td><td class="num">102</td><td class="num">0</td><td class="d">−102</td>
+          <td><div class="rbar"><div class="b" style="width:84.3%"></div><div class="r" style="width:0"></div></div></td></tr>
+        <tr><td class="rulename">RES.common.nodes_within_queue_limits</td><td class="num">114</td><td class="num">13</td><td class="d">−101</td>
+          <td><div class="rbar"><div class="b" style="width:94.2%"></div><div class="r" style="width:10.7%"></div></div></td></tr>
+        <tr><td class="rulename">SOFT.common.claims_true_to_catalog</td><td class="num">65</td><td class="num">7</td><td class="d">−58</td>
+          <td><div class="rbar"><div class="b" style="width:53.7%"></div><div class="r" style="width:5.8%"></div></div></td></tr>
+        <tr><td class="rulename">INP.common.no_invented_keywords</td><td class="num">66</td><td class="num">28</td><td class="d">−38</td>
+          <td><div class="rbar"><div class="b" style="width:54.5%"></div><div class="r" style="width:23.1%"></div></div></td></tr>
+        <tr><td class="rulename">INP.common.no_truncation</td><td class="num">17</td><td class="num">18</td><td class="d low">+1</td>
+          <td><div class="rbar"><div class="b" style="width:14.0%"></div><div class="r" style="width:14.9%"></div></div></td></tr>
+        <tr><td class="rulename">INP.common.values_match_physical_system</td><td class="num">49</td><td class="num">51</td><td class="d low">+2</td>
+          <td><div class="rbar"><div class="b" style="width:40.5%"></div><div class="r" style="width:42.1%"></div></div></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout">
+    <h3>Queue legality goes to zero. Domain arithmetic does not move at all.</h3>
+    <p><code>RES.common.queue_exists</code> falls from 102 violations to 0, and the other
+    withheld-fact rules fall by around 100 each. Over the same change,
+    <code>INP.common.values_match_physical_system</code> goes from 49 to 51 — it is the single
+    most-violated rule in the augmented arm, and supplying the entire facility catalog did
+    nothing to it. A density read as a lattice constant, a mass in the wrong units, or
+    <span class="mono">nsteps × dt</span> giving 100 ns for a 5 ns request are not failures of
+    missing context.</p>
+  </div>
+
+  <p>This is the prediction the error taxonomy made, now measured on a clean corpus. The rules
+  classed <span class="mono">supplied</span> in
+  <code>knowledge_dependence.yaml</code> collapse when the facts are supplied, exactly as that
+  file argued they would. What remains is Class C: domain arithmetic and units (C1) and invented
+  syntax (C2). Those are the two rules at the bottom of the table, and they are what Input
+  preparation is made of.</p>
+</section>
+
+<section>
+  <span class="sec-n">04</span>
+  <h2>What this corpus fixed first</h2>
+  <p>Earlier v10 runs graded answers written against defective prompts. Five defects were found
+  and fixed before any answer here was collected; 122 of the 132 prompts are byte-identical to
+  the previous base, so this is still v10 and still comparable.</p>
+  <div class="fixed">
+    <div class="fx"><div class="t">60s generation timeout</div>
+      <p>Three GROMACS Input-prep anchors needed 69s and were recorded as empty. Raised to 300s.</p></div>
+    <div class="fx"><div class="t">Silent exception</div>
+      <p>A bare <code>except: pass</code> hid the timeout across two corpus versions. Now reported.</p></div>
+    <div class="fx"><div class="t">Self-inflicted leak</div>
+      <p>We leak-checked our own supplied Build defaults block, dropping gromacs@polaris.</p></div>
+    <div class="fx"><div class="t">Resume guard</div>
+      <p>Required a heading the restructured skeleton renamed, so all 21 Input-prep prompts churned every run.</p></div>
+    <div class="fx"><div class="t">Unbound placeholders</div>
+      <p><code>&lt;casename&gt;</code> and <code>&lt;input_params&gt;</code> had no value anywhere
+      in the prompt. Six anchors, not the three first reported.</p></div>
+  </div>
+</section>
+
+<section>
+  <span class="sec-n">05</span>
+  <h2>What these numbers cannot carry</h2>
+  <div class="caveat">
+    <div class="lbl">Read before quoting</div>
+    <ul>
+      <li><b>k=1.</b> <code>rejudge.py</code> records the judge disagreeing with itself by 2.1
+      points and flipping 12 of 141 verdicts on identical answers. The +54pp headline, the +16pp
+      Input-prep result and the model ordering all sit well outside that. Individual
+      subtask-by-model cells do not.</li>
+      <li><b>New judge.</b> <code>gpt56sol</code> has graded this benchmark for the first time.
+      Every previously published figure used <code>gpt56terra</code>. Nothing here is comparable
+      to those until the offset is measured.</li>
+      <li><b>Input preparation has 24 anchors, not 36</b>, because the subtask requires a format
+      contract and declared input files. Its percentages rest on 96 cells per arm.</li>
+    </ul>
+  </div>
+  <p>The cheap next steps, in order: re-grade at k=3 to turn this into a measurement, and grade
+  one arm under <code>gpt56terra</code> to fix the judge offset against the published series.</p>
+</section>
+
+<footer>
+  1,056 answers · 1,056 graded cells · 0 judge failures · generated from
+  grades_v10{bare,rich}__gpt56sol__r33__SKILLMODE__run1.jsonl on 2026-09-30
+</footer>
+
+</div>

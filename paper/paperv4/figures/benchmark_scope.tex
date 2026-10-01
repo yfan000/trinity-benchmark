@@ -1,0 +1,54 @@
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    >=Latex,
+    flow/.style={draw=black!55, fill=black!4, rounded corners=2pt,
+                 minimum width=2.25cm, minimum height=0.78cm,
+                 align=center, inner sep=3pt},
+    focus/.style={flow, draw=blue!70!black, fill=blue!10,
+                  line width=0.8pt},
+    task/.style={draw=blue!65!black, fill=blue!5, rounded corners=2pt,
+                 minimum width=3.05cm, minimum height=0.92cm,
+                 align=center, inner sep=3pt},
+    arrow/.style={-{Latex[length=2mm]}, line width=0.55pt, draw=black!65}
+]
+\node[flow]  (goal)    at (0,1.75)  {Scientific\\objective};
+\node[flow]  (plan)    at (2.95,1.75) {Experiment\\planning};
+\node[focus] (prepare) at (5.95,1.75) {Workload\\construction};
+\node[flow]  (run)     at (9.05,1.75) {Submission\\and execution};
+\node[flow]  (observe) at (12.15,1.75) {Monitoring\\and analysis};
+\node[flow]  (decide)  at (15.20,1.75) {Next scientific\\decision};
+
+\draw[arrow] (goal) -- (plan);
+\draw[arrow] (plan) -- (prepare);
+\draw[arrow] (prepare) -- (run);
+\draw[arrow] (run) -- (observe);
+\draw[arrow] (observe) -- (decide);
+% Route the discovery loop above the workflow so it never crosses the nodes.
+\draw[arrow,dashed] (decide.north) -- (15.20,2.55)
+    -- node[above,font=\sffamily\scriptsize] {iterative discovery loop} (2.95,2.55)
+    -- (plan.north);
+
+\node[task] (software) at (2.25,0) {\textbf{Software selection}\\application choice};
+\node[task] (input)    at (5.95,0) {\textbf{Input preparation}\\textual input artifacts};
+\node[task] (resource) at (9.65,0) {\textbf{Resource selection}\\queue, nodes, ranks, walltime};
+\node[task] (batch)    at (13.35,0) {\textbf{Batch-job creation}\\scheduler script};
+
+\begin{scope}[on background layer]
+\node[draw=blue!70!black, dashed, rounded corners=3pt, fill=blue!2,
+      fit=(software)(input)(resource)(batch), inner sep=5pt] (scopebox) {};
+\end{scope}
+\node[font=\sffamily\scriptsize\bfseries,text=blue!55!black,
+      fill=white,inner sep=1.5pt] (scopelabel) at (scopebox.north)
+      {Evaluated benchmark scope: four independent tasks};
+\draw[arrow,draw=blue!65!black] (prepare.south) -- (scopelabel.north);
+\node[below=2mm of scopebox.south,font=\sffamily\scriptsize,text=black!75]
+    {No artifact chaining, job execution, monitoring, or scientific-result evaluation.};
+\end{tikzpicture}
+\caption{Benchmark scope within a broader autonomous scientific-discovery workflow.
+The study independently generates and evaluates four pre-submission artifacts from fixed
+task specifications. The later workflow stages are context for the benchmark rather than
+evaluated capabilities.}
+\label{fig:benchmark-scope}
+\end{figure*}

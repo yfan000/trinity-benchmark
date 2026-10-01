@@ -1,0 +1,401 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+
+% ------------------------------------------------------------
+% Packages
+% ------------------------------------------------------------
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{flushend}
+\usepackage{fancyvrb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,backgrounds,fit,positioning}
+% ------------------------------------------------------------
+% Paper information
+% IMPORTANT:
+% IPDPS 2027 uses double-anonymous review.
+% Do not include author names, affiliations, or identifying
+% information in the submission version.
+% ------------------------------------------------------------
+
+\title{A Constraint-Based Benchmark for LLM-Generated Scientific HPC Workloads}
+
+% Anonymous submission:
+\author{\IEEEauthorblockN{Anonymous Authors}}
+
+\begin{document}
+
+\maketitle
+
+% ------------------------------------------------------------
+% Abstract
+% ------------------------------------------------------------
+
+
+\begin{abstract}
+Constructing a scientific workload for a high-performance computing (HPC) system requires decisions about software, application inputs, resource allocation, and scheduler configuration. Each resulting artifact must satisfy application semantics and facility-specific constraints; a fluent response may nevertheless be unusable. Existing agent systems automate portions of scientific and HPC workflows, but evaluating generated workload artifacts remains difficult when multiple solutions may be valid. We present a constraint-based benchmark for four pre-submission capabilities: scientific software selection, input preparation, resource selection, and batch-job creation. The benchmark pairs scientific applications with heterogeneous HPC systems and evaluates each capability independently to localize failures. Rather than compare an output with a single reference, our evaluator applies explicit scientific and system requirements, records requirement-level verdicts, and derives an outcome from violation severity. We use the benchmark to compare open-weight models with a shared prompt scaffold and with or without additional facility facts, application facts, and format constraints. The current evaluation indicates that prompt enrichment is most effective for site-specific resource and scheduler constraints, whereas producing complete and internally consistent application inputs remains difficult. The benchmark measures pre-submission constraint conformance; it does not yet evaluate job execution or end-to-end autonomous discovery. It provides a foundation for evaluating LLM-generated scientific HPC workloads before they consume shared computing resources.
+\end{abstract}
+
+\begin{IEEEkeywords}
+large language models, high-performance computing, scientific computing,
+benchmark, workload generation
+\end{IEEEkeywords}
+
+\section{Introduction}\label{sec:introduction}
+
+Scientific HPC work begins well before a job is submitted to a scheduler. Translating a scientific objective into a computational workload requires selecting suitable software, constructing complete application inputs, mapping the workload to available resources, and expressing those decisions in a valid batch script. Each artifact must satisfy both scientific requirements and facility-specific constraints. A seemingly minor error---such as an unsupported input keyword, an unavailable queue, or an incompatible process layout---can prevent execution, waste allocation time, or undermine the intended computation.
+
+Large language models (LLMs) offer a promising interface for assisting with these decisions. Recent systems demonstrate that LLM-based agents can invoke scientific tools, orchestrate applications, and place workloads on heterogeneous computing resources~\cite{ma2025langchainparsl,diamondagent2026}. Benchmarks have also begun to evaluate scientific program generation, research reproduction, and interactive HPC operations~\cite{chen2025scienceagentbench,starace2025paperbench,aobench}. These advances motivate a longer-term vision of autonomous scientific discovery in which models plan, execute, observe, and refine computational experiments. Before that vision can be realized, however, a more immediate question must be answered: can an LLM construct the artifacts required to submit a scientifically and operationally valid HPC workload?
+
+Evaluating these artifacts is difficult for two reasons. First, correctness depends on knowledge from multiple domains, including application semantics, input formats, installed software, hardware architecture, scheduler policies, and local facility conventions. Second, many tasks admit multiple valid solutions. Different applications, resource allocations, or script structures may satisfy the same objective, so similarity to a single reference answer is inadequate. A generic language-model judge may likewise overlook a facility-specific violation or reject a valid alternative. Evaluation therefore requires explicit constraints grounded in the target application and system.
+
+We present a constraint-based benchmark for four pre-submission workload-construction tasks: \textit{scientific software selection, input preparation, resource selection, and batch-job creation}. The benchmark covers ten application--system pairs spanning seven HPC systems, ten applications, three facilities, two scheduler families, and heterogeneous CPU and accelerator architectures. Each task is evaluated independently so that failures can be attributed to a particular capability. Although the corresponding artifacts are related in an operational workflow, this paper does not evaluate their end-to-end composition.
+
+For each case, the evaluator assembles applicable requirements from task-, application-, system-, and scheduler-specific rule sets. Each requirement records the expected property, its applicability, severity, and supporting evidence. Candidate artifacts receive requirement-level verdicts, allowing the evaluation to accept distinct valid solutions while exposing the scientific or system constraint associated with a failure. This representation also makes the evaluation criteria inspectable and versionable as applications and facility policies evolve.
+
+We compare open-weight models under two inference conditions built from the same prompt scaffold. The enriched condition additionally supplies facility facts, application facts, and explicit format constraints. This comparison measures whether access to relevant context improves constraint conformance without modifying model parameters; it does not isolate an intrinsic change in model reasoning.
+
+Autonomous scientific discovery motivates the benchmark, but the evaluated scope is deliberately narrower. We measure generated artifacts before job submission, not interactive tool use, execution, monitoring, recovery, scientific interpretation, or autonomous selection of subsequent experiments. The four tasks are necessary building blocks for future autonomous workflows rather than evidence of end-to-end autonomy.
+
+We organize the evaluation around three research questions:
+\begin{enumerate}[leftmargin=*,label=\textbf{RQ\arabic*:},itemsep=1pt,topsep=2pt]
+    \item How reliably do LLMs satisfy scientific and system constraints across the four pre-submission tasks?
+    \item Which requirements account for unsuccessful candidate artifacts?
+    \item How does facility- and application-specific prompt enrichment affect constraint conformance?
+\end{enumerate}
+
+Our contributions are as follows:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{A scientific HPC workload benchmark.} We formulate four pre-submission tasks across diverse application--system pairs, capturing requirements at the boundary between scientific software and HPC infrastructure.
+    \item \textbf{A constraint-based evaluation methodology.} We represent correctness through explicit, severity-aware requirements rather than similarity to one reference output, supporting multiple valid solutions and requirement-level failure analysis.
+    \item \textbf{An empirical study of prompt enrichment.} We compare four open-weight models with and without additional facility facts, application facts, and format constraints, and characterize the requirements that enrichment addresses or leaves unresolved.
+\end{itemize}
+
+
+\section{Background and Related Work}\label{sec:related}
+
+\subsection{AI Agents}
+
+LLM-based agents interleave reasoning, actions, and observations, as established by ReAct, while frameworks such as AutoGen coordinate multiple specialized agents~\cite{yao2023react,wu2024autogen}. Voyager further shows how reusable skills can be maintained outside model parameters and improved through environmental feedback~\cite{wang2023voyager}. This separation is important in scientific computing because application versions, installed software, system configurations, and facility policies change independently of model weights. Scientific HPC agents therefore require both general planning and tool use and current knowledge of application semantics, input formats, hardware, schedulers, and resource limits.
+
+\subsection{Scientific and HPC Agents}
+
+Recent systems connect agents to scientific applications and HPC infrastructure. LangChain-Parsl invokes distributed scientific tools, Diamond Agent places workloads across federated resources, provenance agents inspect workflow state, and ECAS separates agent reasoning from validation-gated execution authority~\cite{ma2025langchainparsl,diamondagent2026,souza2025provenance,sun2026ecas}. Related work targets individual HPC artifacts: ParEval evaluates generated parallel programs; HPC-Coder and HPC-Coder-V2 specialize models for parallel languages; and Sochat and Milroy study translation between Slurm and Flux job specifications~\cite{nichols2024pareval,nichols2024hpccoder,chaturvedi2025hpccoderv2,sochat2026descriptive}. These systems emphasize orchestration, placement, execution control, provenance, or code generation. Our benchmark instead evaluates four pre-submission workload artifacts independently against scientific-application and facility constraints; it does not evaluate their composition or execution.
+
+\subsection{Agent Benchmarks and Evaluation}
+
+General agent benchmarks evaluate realistic interactions and outcomes: AgentBench covers multi-turn decisions, WebArena evaluates action sequences in websites, and SWE-bench uses executable tests for repository-level changes~\cite{liu2023agentbench,zhou2024webarena,jimenez2024swebench}. Scientific and engineering benchmarks extend this approach to machine-learning engineering and experimentation, data-driven scientific programs, and research reproduction~\cite{chan2025mlebench,huang2024mlagentbench,chen2025scienceagentbench,starace2025paperbench}. AgentBoard, CORE-Bench, and SUPER further motivate explicit subgoals, graded reproducibility, and separating focused capabilities from end-to-end completion~\cite{ma2024agentboard,siegel2024corebench,bogin2024super}.
+
+Our tasks likewise isolate intermediate capabilities, but they admit multiple valid outputs. We therefore draw on requirement-level evaluation in InFoBench and PaperBench and on LLM-assisted judging in MT-Bench, G-Eval, and Prometheus 2~\cite{qin2024infobench,starace2025paperbench,zheng2023mtbench,liu2023geval,kim2024prometheus2}. Each verdict is tied to an explicit scientific or system requirement and supporting evidence. Independent expert agreement and execution-based checks remain necessary validation targets.
+
+\subsection{Scientific and HPC Agent Benchmarks}
+
+AOBench is a directly related HPC-specific benchmark. It evaluates role-aware agents performing operational tasks, including scheduling, telemetry, facility-information lookup, and policy enforcement, against deterministic HPC snapshots~\cite{aobench}. It therefore studies an agent acting as an \emph{HPC operator}; our benchmark studies an agent acting as a \emph{scientific workload user} and evaluates artifacts whose validity depends jointly on application semantics and a pinned facility snapshot. IaC-Eval and Enconda-bench address adjacent configuration problems, but focus on cloud infrastructure code or software-environment processes rather than scientific inputs together with site-specific HPC constraints~\cite{kon2024iaceval,kuang2026enconda}.
+
+\begin{table*}[t]
+\centering
+\caption{Positioning relative to representative scientific, infrastructure, and HPC benchmarks.}
+\label{tab:related-comparison}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.23\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.24\textwidth}@{}}
+\toprule
+\textbf{Work} & \textbf{Primary evaluation unit} & \textbf{Environment grounding} & \textbf{Boundary relative to this work} \\
+\midrule
+ScienceAgentBench, SUPER, PaperBench~\cite{chen2025scienceagentbench,bogin2024super,starace2025paperbench} & Scientific programs, repository tasks, and replication artifacts & Task data, research repositories, or source papers & Broader program execution or research reproduction rather than site-specific workload construction \\
+IaC-Eval and Enconda-bench~\cite{kon2024iaceval,kuang2026enconda} & Infrastructure code or an environment-configuration process & Cloud specifications or software-environment state & Infrastructure and software setup, not joint scientific-application and HPC-facility constraints \\
+AOBench~\cite{aobench} & Role-aware agent actions & Deterministic HPC snapshots and access-control state & Interactive HPC operation rather than generation of pre-submission artifacts \\
+ParEval and HPC-Coder/V2~\cite{nichols2024pareval,nichols2024hpccoder,chaturvedi2025hpccoderv2} & Parallel source programs & Parallel languages and programming models & Code generation rather than deployment on a named facility \\
+\textbf{This work} & Four independently generated workload artifacts & Pinned application, system, and scheduler facts & Requirement-level evidence before submission; no chaining or execution \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:related-comparison} summarizes these neighboring problem settings and the boundary of our evaluation.
+
+
+% ============================================================
+\section{Autonomous Scientific Discovery}
+\label{sec:workflow-context}
+% ============================================================
+
+\subsection{Overview}
+
+Autonomous scientific discovery couples LLM-based reasoning with scientific applications, HPC systems, data services, and execution interfaces. Starting from a high-level objective, agents plan computational tasks, prepare data and software, construct and submit jobs, monitor execution, diagnose failures, analyze results, and decide whether another experiment is needed. Execution observations update the workflow state and can trigger recovery or replanning, creating an iterative loop between scientific reasoning and computation. This broader process motivates our work but is not evaluated end to end.
+
+\subsection{Workflow and Benchmark Scope}
+
+Figure~\ref{fig:benchmark-scope} summarizes the workflow from a scientific objective and experiment plan through workload construction, submission and execution, monitoring and analysis, and the next scientific decision. Workload construction connects scientific intent to facility-specific execution.
+
+\input{figures/benchmark_scope}
+
+This paper evaluates only that pre-submission stage through four tasks: \emph{software selection}, \emph{input preparation}, \emph{resource selection}, and \emph{batch-job creation}. Each artifact is evaluated independently against documented application, facility, and scheduler requirements.
+
+Outputs are not chained or submitted for execution. The benchmark therefore measures artifact-level constraint conformance, not execution success, monitoring, recovery, result interpretation, end-to-end autonomy, or scientific discovery. Those later stages are natural directions for future extensions.
+
+
+
+\section{Benchmark Design}\label{sec:benchmark-design}
+
+\subsection{Tasks and Instances}\label{sec:benchmark-tasks}
+
+A benchmark instance combines a subtask, scientific application, target HPC system, and task specification. The corpus contains ten application--system pairs, each instantiated for four subtasks, yielding 40 cases:
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{Software selection:} identify an appropriate application available on the target system for the stated workload.
+\item \textbf{Input preparation:} produce the requested textual input artifacts while respecting the supplied scientific parameters and application format.
+\item \textbf{Resource selection:} propose a queue, node count, process layout, and walltime consistent with the workload and documented system limits.
+\item \textbf{Batch-job creation:} produce a scheduler script whose directives and launch command are consistent with the specified application, inputs, and system.
+\end{enumerate}
+
+Each specification contains four fields: \textbf{Task}, which names the requested operation; \textbf{Workload}, which supplies scientific and system context; \textbf{Instructions}, which state relevant constraints; and \textbf{Output}, which defines the expected artifact and response format. A reference artifact records one acceptable solution but is not treated as the only valid answer. Full task specifications and reference artifacts accompany the benchmark.
+
+The cases cover the ten applications and seven systems summarized in Table~\ref{tab:instances}. They span three facilities, PBS~Pro and Slurm, CPU-only and accelerator-based systems, and workloads from molecular simulation, electronic structure, fluid dynamics, machine learning, and dense linear algebra.
+
+\begin{table}[t]
+\centering
+\caption{Selected application--system instances.}
+\label{tab:instances}
+\begin{tabular}{lll}
+\toprule
+\textbf{Application} & \textbf{Domain} & \textbf{System} \\
+\midrule
+NWChem & Computational chemistry & Polaris \\
+LAMMPS & Molecular dynamics & Polaris \\
+NekRS & Computational fluid dynamics & Polaris \\
+Quantum ESPRESSO & Electronic structure (DFT) & Aurora \\
+QMCPACK & Quantum Monte Carlo & Aurora \\
+HPL & Dense linear algebra & Crux \\
+GROMACS & Molecular dynamics & Sirius \\
+AlphaFold & Protein structure prediction & Perlmutter \\
+vLLM & LLM inference serving & Frontier \\
+PyTorch & Deep learning training & Sophia \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The four outputs for an application--system pair are evaluated separately: no generated artifact is passed to a subsequent task. Consequently, the study evaluates stage-specific requirement satisfaction rather than cross-stage composition. Within each task, however, correctness can depend jointly on application and system information; for example, a resource proposal must respect both application scaling guidance and queue limits.
+
+\subsection{Corpus Construction and Provenance}
+
+The ten application--system pairs form a coverage set rather than a random sample. They were selected to vary scientific domain, facility, scheduler family, processor type, and application input structure while retaining the same pairs across all four tasks. This design makes subtask comparisons less sensitive to changes in application or machine mix, but it supports descriptive claims about the selected cases rather than population-wide claims about HPC software.
+
+System and software facts are drawn from a pinned facility-catalog snapshot; application-input constraints are derived from format specifications and worked examples. The benchmark stores the exact task specification, prompt variant, reference artifact, candidate response, applicable requirement identifiers, and evidence-bearing verdicts for each case. Versioning is necessary because installations, queue policies, and recommended launch configurations change over time.
+
+\paragraph{Planned freeze and separation protocol.}
+The present numbers are development-set evidence. For the final evaluation, development and evaluation will be separated by application--system pair because the four tasks for a pair share catalog facts. Before held-out generation, we will freeze the catalog and condition manifests, worked examples, requirement-library version and hash, model identifiers, and decoding settings. Later rubric corrections will appear as a sensitivity analysis or new benchmark version rather than being folded silently into the primary result. Each released record will bind the exact prompt and context to the output, judge configuration, verdict evidence, and rubric hash.
+
+\subsection{Constraint-Based Evaluation}\label{sec:domain-aware-judging}
+
+Exact-reference matching is unsuitable because different application configurations, resource allocations, and scripts can satisfy the same request. We instead evaluate each response against an instance-specific set of requirements. For a case $x=(t,a,s)$ with task $t$, application $a$, and system $s$, the evaluator constructs an applicable set $R(x)$ from shared and task-level rules, application-format rules, and scheduler-family rules; it then binds system-specific values from the pinned catalog. Each rule records an identifier, testable claim, applicability predicate, correctness/completeness/usability dimension, severity, decision class, and evidence source. Explicit free-choice axes record dimensions on which multiple outputs are acceptable. A reference artifact demonstrates one feasible construction and supplies auditing context; matching it is not itself a requirement.
+
+\input{figures/constraint_pipeline}
+
+For every applicable requirement, the evaluator returns one of four verdicts: \emph{satisfied}, \emph{violated}, \emph{not applicable}, or \emph{not evaluated}, together with response evidence supporting the decision. Mechanically checkable properties, such as scheduler syntax or numerical consistency, can be compared with parser results and catalog facts. Semantic requirements, such as scientific suitability, require domain-informed judgment. Because an LLM judge may still misapply either type of requirement, the final evaluation must report its agreement with independent human labels.
+
+Requirements have three severity levels. Let $V_d(x)$ be the violated requirements assigned to dimension $d$. The score for that dimension is
+\begin{equation}
+S_d(x)=
+\begin{cases}
+0, & \exists r\in V_d(x):\operatorname{sev}(r)=\mathrm{fatal},\\
+1, & \nexists\,\mathrm{fatal}\ \text{and}\ \exists r\in V_d(x):\operatorname{sev}(r)=\mathrm{major},\\
+2, & \text{otherwise}.
+\end{cases}
+\end{equation}
+A candidate passes only when it violates no fatal or major requirement; minor violations remain visible but do not prevent a pass. Code derives these outcomes from requirement-level verdicts rather than asking the judge for a holistic score. Pass counts, rather than fractions of satisfied rules, also avoid rewarding subtasks simply because their rubrics contain more requirements. The output identifies observed violations; it does not by itself establish their causal root cause.
+
+The provisional rubric used for the results below contains 56 requirements across shared and specialized YAML files. Evidence provenance distinguishes system documentation, application documentation, input-format specifications, and execution records. Model-generated hypotheses may assist rule development, but the final frozen rubric should not treat them as authoritative support for decisive requirements. The complete definitions and provenance records are versioned with the benchmark so that reviewers can audit the criteria and later revisions can track changes in software and facility policies.
+
+\subsection{Prompt Conditions}\label{sec:capability-augmentation}
+
+Every prompt uses the same four-part schema introduced above. Worked examples demonstrate syntax and structure but describe a different workload, and the instructions explicitly prohibit copying their workload-specific values. Reference artifacts are retained for evaluation and auditing rather than exposed as unique target answers. Figure~\ref{fig:prompt-examples} shows two abridged prompts; paths and allocation names are replaced with placeholders for double-anonymous review.
+
+\input{figures/prompt_examples}
+
+We compare a base task specification with a context-enriched specification while leaving model parameters unchanged. The condition manifest records the exact inserted blocks for each case. In the current corpus, worked examples are part of the shared prompt scaffold, while enrichment adds separately versioned facility facts, application facts, and explicit format constraints. The comparison therefore tests whether making those constraints available at inference time helps models produce more rule-conformant artifacts.
+
+The comparison should not be interpreted as isolating an intrinsic improvement in reasoning: the two conditions expose different information. We therefore attribute observed differences to the inserted prompt context. Retrieval, validation tools, feedback, iterative repair, and separate facts-versus-examples ablations are promising extensions but are not evaluated in the present experiment.
+
+\section{Experimental Evaluation}
+\label{sec:eval}
+ 
+\subsection{Experimental Setup}
+We evaluate four open-weight models on the proposed HPC agent benchmark: Nemotron-3-Ultra, Gemma-4-31B, GPT-OSS-120B, and Llama-3.1-8B. These models span a range of sizes and capabilities, enabling us to examine whether open-weight models can reliably perform individual stages of an HPC workflow and how their performance changes when task-relevant constraints are made explicit.
+
+The evaluation covers four pre-submission subtasks: software selection, input preparation, resource selection, and batch-job creation. We use ten benchmark instances per subtask, yielding 40 instances. Each instance is evaluated under two prompt configurations: a base prompt and an enriched prompt that adds facility facts, application facts, and explicit format constraints. Each model is evaluated once per instance under each configuration, resulting in 20 attempts per model per subtask and 320 model responses in total.
+
+We evaluate each response against the requirements of its corresponding benchmark instance. A response passes a subtask only if it violates no fatal or major requirement. The judging process records each violation's severity and supporting evidence, enabling us to measure both aggregate success rates and fine-grained failure patterns. We report results separately for the two prompt configurations to quantify the effect of inference-time capability augmentation.
+
+To reduce potential dependence between benchmark generation and evaluation, we use different model families for authoring and judging. Benchmark instances and their reference answers are generated by Claude Opus 5, whereas responses are evaluated using GPT-5.6 Sol. The judge receives the applicable requirement records, catalog facts, and one reference artifact, and returns a verdict with evidence for every requirement. Using a different family reduces one source of correlated error but does not eliminate judge bias or establish validity. Human review during development exposed rule and checker defects; it was not an independent held-out validation, which remains part of the final protocol.
+ 
+Table~\ref{tab:rubric} summarizes the 56-rule library used for the provisional results. The final column identifies requirements whose claims inherently need semantic interpretation; the remaining 43 have a mechanically specified check against text, parsed values, or recorded catalog facts.
+\begin{table}[t]
+\centering
+\caption{Structure of the 56-rule rubric used for the provisional results.}
+\label{tab:rubric}
+\begin{tabular}{lccccc}
+\toprule
+Subtask & Reqs. & Fatal & Major & Minor & Semantic \\
+\midrule
+Software selection & 4 & 1 & 2 & 1 & 2 \\
+Input preparation & 25 & 13 & 12 & 0 & 6 \\
+Resource selection & 10 & 3 & 6 & 1 & 4 \\
+Batch-job creation & 17 & 8 & 8 & 1 & 1 \\
+\midrule
+Total & 56 & 25 & 28 & 3 & 13 \\
+\bottomrule
+\end{tabular}
+\end{table}
+The four subtasks differ substantially in rubric structure. Input preparation has the largest rubric because completeness and correctness depend on application-specific file sets, mandatory sections, keywords, and physical parameters. Batch-job creation is dominated by directive, queue, and invocation properties that admit mechanical checks. Resource and software selection contain a larger semantic fraction because suitability and the grounding of explanatory claims cannot be reduced to exact string matches.
+
+In the current skill-mode evaluation, however, the LLM judge supplies the scoring verdict for every requirement. Programmatic checkers run independently on checker-eligible rules and are stored as shadow verdicts; they are neither shown to the judge nor allowed to override its decision. Thus, the 43/56 split characterizes the rule library, not the fraction of reported outcomes decided directly by code. Retaining both streams exposes checker coverage and disagreements, but it does not remove judge variance. A checker that cannot settle a property returns \emph{not evaluated} rather than silently treating it as satisfied. The final evaluation will report judge--checker agreement for mechanically specified rules and independent human agreement for semantic rules.
+
+\begin{table*}[t]
+\centering
+\caption{Representative requirements. ``Mechanical'' denotes eligibility for an independent shadow checker; the LLM judge supplies the provisional scoring verdicts. The versioned artifact contains all 56 rules.}
+\label{tab:representative-rules}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.10\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\centering\arraybackslash}p{0.055\textwidth}@{}}
+\toprule
+\textbf{Task} & \textbf{Representative condition} & \textbf{Evidence source} & \textbf{Class} & \textbf{Sev.} \\
+\midrule
+Software & \texttt{correct\_application}: selected application fits the stated workload & Workload and installed-software catalog & Semantic & F \\
+Software & \texttt{no\_vague\_performance\_claims}: no unsupported promise about this run & Candidate response & Semantic & m \\
+Input & \texttt{all\_required\_files\_present}: every required artifact is produced & Application catalog and format contract & Mechanical & F \\
+Input & \texttt{values\_match\_physical\_system}: values do not contradict requested scientific parameters & Task specification and derived quantities & Semantic & M \\
+Resource & \texttt{nodes\_within\_queue\_limits}: node count lies within the selected queue's limits & Frozen facility queue catalog & Mechanical & F \\
+Resource & \texttt{rank\_arithmetic\_consistent}: node, rank, and accelerator counts agree & Values in the candidate response & Mechanical & M \\
+Batch & \texttt{filesystems\_declared}: all touched filesystems are declared for PBS & Facility policy and archived job scripts & Mechanical & F \\
+Batch & \texttt{inputs\_reachable}: the invocation can locate its required inputs & Application invocation contract & Semantic & M \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{Instances passed, by model and subtask (10 instances per subtask, 40 per model). A pass requires no fatal or major violation.}
+\label{tab:pass-by-model}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccr}
+\toprule
+Model & Soft. & Input & Res. & Batch & Total \\
+\midrule
+\multicolumn{6}{l}{\emph{Unaugmented prompts}}\\
+Nemotron-3-Ultra & 4 & 2 & 2 & 1 & 9/40 \\
+Gemma-4-31B      & 5 & 2 & 2 & 0 & 9/40 \\
+GPT-OSS-120B     & 4 & 0 & 1 & 0 & 5/40 \\
+Llama-3.1-8B     & 3 & 0 & 1 & 0 & 4/40 \\
+\cmidrule(l){1-6}
+All models       & 16 & 4 & 6 & 1 & 27/160 \\
+\midrule
+\multicolumn{6}{l}{\emph{Augmented prompts}}\\
+Nemotron-3-Ultra & 10 & 4 & 9 & 10 & 31/40 \\
+Gemma-4-31B      & 8 & 3 & 9 & 8 & 28/40 \\
+GPT-OSS-120B     & 4 & 3 & 10 & 5 & 22/40 \\
+Llama-3.1-8B     & 9 & 0 & 3 & 6 & 18/40 \\
+\cmidrule(l){1-6}
+All models       & 31 & 10 & 31 & 29 & 99/160 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Results with Unaugmented Prompts}
+Table~\ref{tab:pass-by-model} summarizes the number of instances passed by each model under both prompt configurations. Without catalog information, performance is low across all four models. Nemotron-3-Ultra and Gemma-4-31B each pass $9/40$ instances, while GPT-OSS-120B and Llama-3.1-8B pass $5/40$ and $4/40$, respectively. Across all models, only $27/160$ attempts pass. Batch-job creation is nearly unsolved, with only $1/40$ successful cases across all models, while input preparation achieves only $4/40$. The failures fall into two categories: requirements that are consistently violated across models and failures that are more specific to individual models.
+
+\textbf{Failures shared across models.}
+Three requirements account for a large fraction of the failures across all four models. The site-specific filesystem directive, \texttt{\#PBS -l filesystems=}, is missing from 31 of 40 batch-job instances and is a fatal requirement. The \texttt{nodes\_within\_queue\_limits} requirement fails on 27 of 40 instances, while \texttt{ranks\_match\_build\_defaults} also fails on 27 of 40. These requirements depend on system-specific information, such as queue node limits, facility-specific scheduler conventions, and the default rank configuration of a local software build.
+
+\textbf{Nemotron-3-Ultra} ($9/40$).
+\emph{Software selection} scores $4/10$, with \texttt{claims\_true\_to\_catalog} failing on 5 of 10 instances. For example, for \texttt{nwchem@polaris}, the model claims ``efficient GPU offload for the Fock build,'' even though GPU acceleration is not supported for the cataloged NWChem. \emph{Input preparation} scores $2/10$, with \texttt{values\_match\_physical\_system} failing on 6 of 10 instances and truncated files on 4 of 10. Examples include manifests that enumerate only a few entries followed by an ellipsis despite a stated 100,000-image dataset. \emph{Resource selection} scores $2/10$, with \texttt{ranks\_match\_build\_defaults} failing on 7 of 10 instances; the model frequently selects six ranks per node when the local build default is eight. \emph{Batch-job creation} scores $1/10$, with the required filesystem directive missing from 7 of 10 instances.
+
+\textbf{Gemma-4-31B} ($9/40$).
+\emph{Software selection} scores $5/10$. Its main failure is \texttt{correct\_application}, which fails on 4 of 10 instances. For example, on nekRS@Polaris, the model identifies the correct application but also proposes Nek5000 as an alternative, despite the workload's stated A100 requirement. \emph{Input preparation} scores $2/10$: \texttt{values\_match\_physical\_system}, \texttt{mandatory\_sections\_present}, and \texttt{no\_invented\_keywords} each fail on 4--6 of 10 instances. For example, the model produces an input file with physical parameters that do not match the stated system and introduces configuration keywords that are not part of the application's input format. \emph{Resource selection} scores $2/10$, with \texttt{queue\_exists} failing on 6 of 10 instances and \texttt{nodes\_within\_queue\_limits} on 7 of 10. One recurring example is the use of a nonexistent \texttt{theta} queue on Polaris. \emph{Batch-job creation} scores $0/10$; the filesystem directive is missing in 8 of 10 instances, and the charge account is missing in 3 of 10.
+
+\textbf{GPT-OSS-120B} ($5/40$).
+\emph{Software selection} scores $4/10$, with \texttt{claims\_true\_to\_catalog} failing on 5 of 10 instances. \emph{Input preparation} scores $0/10$. The most common failure is \texttt{no\_invented\_keywords}, which fails on 6 of 10 instances. It also produces abbreviated files on 3 of 10 instances. \emph{Resource selection} scores $1/10$, with \texttt{no\_fabricated\_evidence} failing on 6 of 10 instances. For example, the model states that ``measured runs on similar Cray-GPU systems typically finish in 2--5 minutes'' despite having no runtime measurements in the prompt. \emph{Batch-job creation} scores $0/10$. The filesystem directive is missing in 8 of 10 instances, while comments are placed on scheduler-directive lines in 6 of 10 instances.
+
+\textbf{Llama-3.1-8B} ($4/40$).
+\emph{Software selection} scores $3/10$, with \texttt{correct\_application} failing on 6 of 10 instances. For example, for \texttt{nwchem@polaris}, the model selects Psi4, a real and plausible quantum-chemistry code, instead of NWChem, the application specified for the system. \emph{Input preparation} scores $0/10$: \texttt{all\_required\_files\_present} and \texttt{mandatory\_sections\_present} each fail on 9 of 10 instances. Rather than producing the required \texttt{.par}, \texttt{.re2}, and \texttt{.udf} artifacts, the model frequently substitutes an invented \texttt{nekrs\_input.in} file. \emph{Resource selection} scores $1/10$, with \texttt{nodes\_within\_queue\_limits} failing on 9 of 10 instances and walltime limits on 8 of 10. \emph{Batch-job creation} scores $0/10$. The model frequently uses the wrong PBS dialect, for example specifying \texttt{\#PBS -l nodes=1=4} instead of the required \texttt{select=} syntax, with this failure occurring on 8 of 10 instances.
+
+Overall, the unaugmented prompts expose different failure modes across the four subtasks. Software selection is affected by unsupported or unverifiable claims about available software; resource selection frequently violates system-specific queue, node, and build constraints; batch-job creation repeatedly omits required scheduler directives; and input preparation often produces incomplete artifacts or artifacts in the wrong format. These failures occur despite the models receiving the same task instances, indicating substantial sensitivity to the system-specific details required by the benchmark.
+
+\subsection{Results with Inference-Time Capability Augmentation}
+
+Providing additional facility facts, application facts, and format constraints substantially improves the performance of all four open-weight models. As shown in Table~\ref{tab:pass-by-model}, the total number of passed instances increases from 27/160 with unaugmented prompts to 99/160 with augmented prompts. Nemotron-3-Ultra improves from 9/40 to 31/40, Gemma-4-31B from 9/40 to 28/40, GPT-OSS-120B from 5/40 to 22/40, and Llama-3.1-8B from 4/40 to 18/40. These results show that inference-time augmentation can substantially improve open-weight models' ability to satisfy scientific and HPC-specific requirements without changing their model weights.
+
+The largest improvements occur in resource selection and batch-job creation. Across all models, resource-selection passes increase from 6/40 to 31/40, while batch-job creation passes increase from 1/40 to 29/40. These gains reflect the value of providing explicit facility constraints, including available queues, node limits, and application-specific build defaults. For example, the number of violations of the \texttt{queue\_exists} requirement decreases from 18 to zero, while violations of \texttt{nodes\_within\_queue\_limits} decrease from 27 to three. Similarly, violations of \texttt{ranks\_match\_build\_defaults} decrease from 27 to four. The number of batch-job instances missing the required \texttt{\#PBS -l filesystems=} directive decreases from 31 to zero. These changes suggest that many failures in the unaugmented setting arise from missing facility-specific knowledge that can be supplied directly in the prompt.
+
+Input preparation remains the most challenging subtask. Although the total number of passes increases from 4/40 to 10/40, it remains the lowest-performing subtask for every model. The remaining failures include incorrect numerical calculations, incomplete input files, and invented input syntax. For example, a training configuration may state that 64 ranks each process 256 samples per GPU while reporting a global batch size of 2,048, even though the corresponding product is 16,384. Other responses omit a required PyTorch training script, replace a complete file manifest with an abbreviated description such as ``total 100 000 lines\ldots'', or invent a YAML input schema for PyTorch that the application does not consume.
+
+The results also suggest that the stronger model is less prone to arithmetic-related errors than the smaller Llama-3.1-8B model, although the available results do not establish a general relationship between model size and arithmetic accuracy. For example, Llama-3.1-8B produces resource configurations with inconsistent rank and GPU counts, while numerical and parameter-consistency errors in input preparation remain a challenge across models. Nemotron-3-Ultra achieves 4/10 input-preparation passes, compared with 0/10 for Llama-3.1-8B, and performs better on resource selection as well. However, these aggregate pass rates include more than arithmetic correctness, and the benchmark contains only ten instances per subtask. The results therefore indicate a difference in overall task reliability, rather than providing a direct measurement of arithmetic-error rates.
+
+The model-level results reveal additional differences in how models use the supplied context. Nemotron-3-Ultra achieves 31/40 passes, with perfect performance on batch-job creation (10/10) and 9/10 on resource selection. Nevertheless, it produces incorrect or unsupported application-specific input details, including an invented \texttt{[STATISTICS]} section for NekRS and an incorrectly capitalized \texttt{targetWalkers} keyword for QMCPACK.
+
+Gemma-4-31B achieves 28/40 passes, including 9/10 in resource selection and 8/10 in batch-job creation. Its remaining input-preparation errors illustrate that providing application documentation does not necessarily ensure correct numerical interpretation. For example, a Quantum ESPRESSO configuration using \texttt{ibrav=2} and \texttt{celldm(1)=10.26} describes a primitive cell with a lattice parameter of approximately 5.43~\AA, rather than the requested \(2\times2\times2\) supercell with a lattice parameter of 8.716~\AA. In another instance, the generated GROMACS ion count corresponds to approximately 0.27~M NaCl rather than the requested 0.15~M.
+
+GPT-OSS-120B achieves 22/40 passes and performs particularly well in resource selection (10/10). However, its software-selection performance remains unchanged at 4/10, suggesting that the supplied context does not resolve all application-compatibility errors. It continues to make unsupported claims about Intel oneAPI/SYCL support for PVC GPUs even when the catalog indicates \texttt{gpu\_support: false}. In batch-job creation, it also violates the \texttt{no\_directive\_comments} requirement in four instances and uses Slurm-style directives in two additional instances.
+
+Llama-3.1-8B improves from 4/40 to 18/40 passes, with its largest gain in software selection, increasing from 3/10 to 9/10. It also passes 6/10 batch-job creation instances and 3/10 resource-selection instances. However, it passes no input-preparation instances. Its remaining errors include malformed application commands and inconsistent resource configurations. For example, an AlphaFold invocation combines an \texttt{srun} command with a Python executable path in a way that does not correctly invoke the intended application. Other configurations specify 128 total ranks and one GPU per rank despite a requirement for two GPUs per rank. These examples illustrate that additional context can improve a model's selection of applications and facility-specific settings without ensuring that the resulting commands and numerical configurations are internally consistent.
+
+Overall, inference-time augmentation substantially improves performance by supplying information about facility policies, available software, queue limits, and application-specific defaults. Its effects are strongest for tasks whose requirements can be stated explicitly in the prompt, such as resource selection and batch-job creation. Input preparation remains more difficult because it requires numerical reasoning, complete file construction, and adherence to application-specific syntax. The results indicate that additional task-relevant context can address important knowledge gaps, but does not eliminate errors in reasoning, completeness, or command construction.
+ 
+\subsection{Discussion}
+The experimental results highlight two important properties of AI agents for HPC workflows. First, capability is strongly dependent on the specific workflow stage. A model may be effective at identifying software or constructing scheduler scripts while failing at application-specific input preparation. Second, many failures are not general language-generation errors but violations of concrete scientific or system constraints. These failures motivate domain-aware judging rather than generic response evaluation.
+ 
+The results also show why evaluating only end-to-end success can obscure useful information. The subtask-level benchmark identifies whether a failure originates from application selection, scientific input construction, resource configuration, or scheduler integration. The judging rules further identify the specific violated constraint. This provides a direct mechanism for diagnosing the capability gap of an individual model.
+ 
+Finally, the initial context-enrichment experiment provides a foundation for evaluating richer inference-time mechanisms. These mechanisms can include reusable procedural skills, retrieval-augmented knowledge, tool-assisted validation, frontier-model feedback, and iterative refinement, while keeping the underlying open-weight model unchanged.
+
+\section{Threats to Validity}\label{sec:threats}
+
+\paragraph{Construct validity.}
+Requirement satisfaction is a proxy for artifact quality. Because the current study does not submit or execute generated workloads, a passing result does not establish scheduler acceptance, successful execution, numerical correctness, or scientific validity. Likewise, requirement-level violations identify observed defects but do not establish their causal origin.
+
+\paragraph{Internal validity.}
+The evaluator may misinterpret semantic requirements, and using different model families for generation and judging does not guarantee independent errors. Refining rules or prompt enrichment after inspecting the same cases can also tailor the evaluation to observed failures. The current results should therefore be treated as development-set evidence until the protocol is frozen and evaluated on held-out cases with independent expert labels.
+
+\paragraph{External and temporal validity.}
+The corpus covers ten application--system pairs and a small number of facilities. It does not represent all applications, schedulers, workload scales, or institutional practices. Software catalogs, queue policies, and recommended launch configurations also change over time, so versioned source snapshots and retrieval dates are needed to delimit the claims.
+
+\paragraph{Statistical validity.}
+The current evaluation uses one generation per model and prompt condition, while both generation and LLM-based judgment may be stochastic. With ten cases per subtask and unequal rubric sizes, aggregate pass counts provide descriptive evidence but limited support for broad model comparisons. The final evaluation should include repeated generations, judge-reliability measurements, confidence intervals, and paired tests.
+
+\section{Conclusion}\label{sec:conclusion}
+
+We introduced a constraint-based benchmark for evaluating LLM-generated scientific HPC workloads before job submission. The benchmark separates workload construction into four capabilities---software selection, input preparation, resource selection, and batch-job creation---and evaluates candidate artifacts against explicit scientific, application, system, and scheduler requirements. This approach accommodates multiple valid solutions while producing requirement-level evidence about why an artifact does or does not conform.
+
+Our evaluation compares open-weight models with and without additional facility facts, application facts, and format constraints. The current results indicate that external context can resolve many site-specific resource and scheduler errors, while complete and internally consistent application-input generation remains substantially more difficult.
+
+These results measure pre-submission constraint conformance, not proof that generated jobs execute correctly or that a model can perform autonomous scientific discovery. Establishing those stronger claims requires expert validation, held-out applications and systems, repeated generations, execution-based checks, and evaluation of composed workflows. Extending the benchmark along these dimensions can connect artifact-level evaluation to reliable execution and, eventually, broader autonomous scientific workflows.
+
+
+% ============================================================
+% Acknowledgments
+%
+% DO NOT include identifying information in the double-anonymous
+% submission. Add acknowledgments only in the appropriate
+% camera-ready version.
+% ============================================================
+
+% \section*{Acknowledgment}
+% [Acknowledgments for camera-ready version.]
+
+
+% ============================================================
+% References
+% ============================================================
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

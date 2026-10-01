@@ -1,0 +1,45 @@
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    >=Latex,
+    box/.style={draw=black!60, fill=black!3, rounded corners=2pt,
+                minimum height=1.18cm, align=center, inner sep=4pt},
+    rules/.style={box, draw=blue!65!black, fill=blue!7},
+    assess/.style={box, draw=orange!75!black, fill=orange!8},
+    result/.style={box, draw=teal!70!black, fill=teal!7},
+    arrow/.style={-{Latex[length=2mm]}, line width=0.6pt, draw=black!65}
+]
+\node[box, text width=2.15cm] (input) at (0,0)
+    {\textbf{Task and case facts}\\[-1pt]fixed before generation};
+\node[rules, text width=2.55cm] (assemble) at (3.25,0)
+    {\textbf{Applicable requirements}\\shared $\cup$ task $\cup$ application\\$\cup$ system/scheduler};
+\node[assess, text width=3.25cm] (assessment) at (7.25,0)
+    {\textbf{LLM requirement assessment}\\candidate artifact evaluated\\against each selected rule};
+\node[result, text width=2.65cm] (verdict) at (11.35,0)
+    {\textbf{Verdict and evidence}\\satisfied $\mid$ violated\\N/A $\mid$ not evaluated};
+\node[result, text width=2.75cm] (aggregate) at (15.10,0)
+    {\textbf{Code aggregation}\\fatal $\mid$ major $\mid$ minor\\pass/fail and failure profile};
+
+\draw[arrow] (input) -- (assemble);
+\draw[arrow] (assemble) -- (assessment);
+\draw[arrow] (assessment) -- (verdict);
+\draw[arrow] (verdict) -- (aggregate);
+
+\node[draw=black!60, dashed, rounded corners=2pt, fill=white,
+      text width=3.05cm, align=center, inner sep=3pt,
+      below=5mm of assessment] (reference)
+    {Catalog facts and one valid reference artifact (not an exact-match target)};
+\draw[-{Latex[length=1.7mm]}, dashed, draw=black!65] (reference.north) -- (assessment.south);
+
+\node[draw=black!60, dashed, rounded corners=2pt, fill=white,
+      text width=2.35cm, align=center, inner sep=3pt,
+      below=5mm of input] (shadow)
+    {Programmatic checks\\shadow diagnostics\\not score-deciding};
+\draw[-{Latex[length=1.7mm]}, dashed, draw=black!65] (input.south) -- (shadow.north);
+\end{tikzpicture}
+\caption{Constraint-based evaluation of a candidate artifact. Applicable requirements are
+assembled from versioned rule sets. The LLM judge supplies evidence-bearing verdicts; code
+aggregates their severity. Programmatic checks are retained separately for validation.}
+\label{fig:constraint-pipeline}
+\end{figure*}

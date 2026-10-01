@@ -1,0 +1,24 @@
+{
+ "version": "v10bare",
+ "samples": 132,
+ "expected_per_model": 132,
+ "by_model": {
+  "gemma-4-31b": 132,
+  "gpt-oss-120b": 132,
+  "inkling-bf16": 131,
+  "llama-3.1-8b": 132,
+  "nemotron-3-ultra": 132
+ },
+ "short_by_model": {
+  "inkling-bf16": 1
+ },
+ "total_answered": 659,
+ "rows_with_metadata": 0,
+ "rows_without_metadata": 659,
+ "finish_reason": {},
+ "temperature": [],
+ "max_tokens_by_model": {},
+ "tokens_in": 0,
+ "tokens_out": 0,
+ "latency_s_total": 0
+}
