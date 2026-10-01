@@ -2,9 +2,9 @@
  "frozen": "2026-10-01",
  "what_this_is": "The protocol frozen before test-set evaluation. Anything that changes a hash below invalidates the freeze and must be recorded as a new one. Per EXPERIMENT_CHECKLIST section 2, the protocol must not be modified after examining final test results.",
  "git": {
-  "commit": "8eadd1d64cc3d7951945d0e43b8da151c2ed0277",
+  "commit": "16f917a49fb1e4ff08d6f7342256ced576086802",
   "branch": "experiment/augmentation-ablation",
-  "dirty": true
+  "dirty": false
  },
  "rubric": {
   "id": "r34",
