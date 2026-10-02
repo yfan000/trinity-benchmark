@@ -1,15 +1,16 @@
 {
  "corpus": "v10",
- "built": "2026-10-01T23:23:48Z",
- "git_commit": "4a2f726fdb3545025f3affe6bd1bf8cd98b488e1",
+ "built": "2026-10-02T13:39:04Z",
+ "git_commit": "bccbfcb24ce54e2d78f8a3c73819bd1e8f0b4ab4",
  "git_dirty": true,
- "rows": 3011,
+ "rows": 3061,
  "arms": {
   "bare": {
    "samples": 132,
    "answers": 659,
    "grade_passes": [
-    "grades_v10bare__gpt56sol__r33__SKILLMODE__run1.jsonl"
+    "grades_v10bare__gpt56sol__r33__SKILLMODE__run1.jsonl",
+    "grades_v10bare__gpt56sol__r34__SKILLMODE__run1.jsonl"
    ]
   },
   "base": {
@@ -19,8 +20,10 @@
   },
   "cat": {
    "samples": 132,
-   "answers": 603,
-   "grade_passes": []
+   "answers": 653,
+   "grade_passes": [
+    "grades_v10cat__gpt56sol__r34__SKILLMODE__run1.jsonl"
+   ]
   },
   "closedworld": {
    "samples": 128,
@@ -40,11 +43,12 @@
    "samples": 132,
    "answers": 654,
    "grade_passes": [
-    "grades_v10rich__gpt56sol__r33__SKILLMODE__run1.jsonl"
+    "grades_v10rich__gpt56sol__r33__SKILLMODE__run1.jsonl",
+    "grades_v10rich__gpt56sol__r34__SKILLMODE__run1.jsonl"
    ]
   }
  },
- "sha256": "35084b912596fe0d",
- "size_mb": 37.6,
+ "sha256": "714a2091efd0308d",
+ "size_mb": 44.1,
  "schema": "one row per (arm, model, anchor); self-contained \u2014 prompt, answer, every grading pass with per-requirement verdicts and evidence, plus run metadata"
 }

@@ -18,7 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 _CV = __import__("os").environ.get("TRINITY_CORPUS", "v10")
 TRIN = ROOT / "data" / "corpus" / _CV
 SUB = ["Software selection", "Input preparation", "Resource selection", "Batch job creation"]
-ARMS = ["bare", "mcp", "rich"]          # ordered floor -> treatment -> ceiling
+# The ablation LADDER in order, then arms measured against it. `cat` is bare+catalog and
+# `rich` is cat+example, so the three read left to right as the components accumulate; `mcp`
+# is not a rung but an alternative source for the catalog level, so it trails them.
+ARMS = ["bare", "cat", "rich", "mcp"]
 
 
 def ok(r):
@@ -162,8 +165,10 @@ const D=JSON.parse(document.getElementById('d').textContent);
 const e=s=>(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const pc=(a)=>a&&a[1]?Math.round(100*a[0]/a[1]):null;
 const cell=a=>a?`${a[0]}/${a[1]}`:'–';
-const ARMLABEL={bare:'bare — context withheld',mcp:'mcp — retrieval supplied',
-                rich:'rich — curated context supplied'};
+const ARMLABEL={bare:'bare — no catalog, no example',
+                cat:'cat — + catalog facts',
+                rich:'rich — + worked example (and contract, Input prep only)',
+                mcp:'mcp — retrieval in place of the catalog'};
 let h=`<header><div class="eyebrow">Trinity benchmark · ${e(D.meta.corpus)} · judge ${e(D.meta.judge)} · rubric ${e(D.meta.rubric)} · k=1</div>
 <h1>Trinity v10 Model Comparison</h1>
 <div class="chips">${D.models.map(m=>`<span class="chip">${e(m)}</span>`).join('')}
