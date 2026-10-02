@@ -138,11 +138,27 @@ rubric history and no test-anchor answer was ever used to tune anything.
 ```
 bare    already answered                                           0
 rich    already answered                                           0
-cat     60 anchors where it differs from rich                    300   (60 × 5 models)
-                                                     NEW ANSWERS  300
+cat     all 132 anchors x 5 models                                660
+                                                     NEW ANSWERS  660
 
-re-grade every arm under r34, J=1                       ≈ 2,100 judge calls, no new inference
+re-grade bare, cat and rich fully under r34, J=1          1,980 judge calls (NOT free)
 ```
+
+**Two corrections to an earlier version of this plan, both found during execution.**
+
+*`cat` is answered on all 132 anchors, not the 60 where it differs from `rich`.* Reusing
+`rich`'s answers on the 72 identical-prompt anchors looked free, but those answers carry a
+different collection date and -- after the decoding work in P5 -- potentially a different
+decoding, and reusing a single draw makes `cat` and `rich` perfectly correlated on those cells,
+which understates variance. 360 extra answers buys independent draws throughout.
+
+*Re-grading is NOT "no new inference".* `audit/matrix.py:replay` re-derives scores from stored
+per-requirement verdicts and handles rules being added (`introduced_in`), removed, or
+re-graded in severity (`demote`). It does NOT handle a rule whose CLAIM changed: it would reuse
+an r33 verdict for a question r34 asks differently. All three r34 edits are claim rescopings,
+so Resource selection must be genuinely re-judged. Grading all three arms fully under r34 --
+rather than only Resource selection and mixing rubrics inside one file -- costs 960 extra
+judge calls and buys one coherent rubric per grade file.
 
 Both endpoints of the ladder are already collected; only the middle rung needs inference.
 
@@ -338,11 +354,10 @@ can doc search replace a maintained catalog block, rather than all curation at o
 | Judge instability | **Accepted as unmeasured**; stated as a limitation |
 | `audit/matrix.py` replay under r34 | **Confirm before relying on it** — see below |
 
-**Remaining action, not a question**
+**Resolved during execution**
 
-Verify `audit/matrix.py replay()` re-derives scores correctly under r34 from stored
-per-requirement verdicts. §5 claims "no new inference" for the re-grade; that holds only if the
-replay path handles a rule whose severity or scope changed. `registry.json` records that rules
-introduced after a corpus was graded are dropped by `audit.matrix` (see
-`INP.common.runtime_files_noted`, `introduced_in: r31`), so a CHANGED rule needs the same
-treatment confirming.
+`audit/matrix.py replay()` CANNOT replay r34. It re-derives scores from stored verdicts and
+handles added, removed and re-severitied rules, but not a rule whose claim changed -- it would
+reuse an r33 verdict for a differently-posed question. All three r34 edits are claim
+rescopings and all three are `RES.common.*`, so Resource selection needs real re-judging and
+the other three subtasks are unaffected. §5 is corrected accordingly.

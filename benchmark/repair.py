@@ -141,8 +141,59 @@ def run_cell(c: dict, condition: str, k: int, judge: str, rubric: str) -> list[d
     return out
 
 
+def regrade(arm: str, condition: str, judge: str, old: str, new: str) -> int:
+    """Re-grade stored repair rows under a different rubric. No new answers.
+
+    A repair curve must be computed under the SAME rubric as the ladder it sits beside, or
+    Solve@k and the arm pass rates are measuring different questions. r34 rescoped three
+    Resource-selection claims, so stored r33 verdicts cannot simply be relabelled --
+    `audit/matrix.py:replay` handles added, removed and re-severitied rules but not a changed
+    claim. The answers are reusable; only the judging has to be redone.
+    """
+    src = out_path(arm, condition, judge, old)
+    dst = out_path(arm, condition, judge, new)
+    if not src.exists():
+        print(f"  {src.name}: missing, skipped"); return 0
+    samples = {(s["subtask"], s["app"], s["system"]): s
+               for s in map(json.loads, (TRIN / f"samples_{_CV}{arm}.jsonl").open())}
+    rows = [json.loads(l) for l in src.open() if l.strip()]
+    done = {ck(r) for r in map(json.loads, dst.open())} if dst.exists() else set()
+    todo = [r for r in rows if ck(r) not in done]
+    print(f"  {src.name} -> {dst.name}: {len(todo)} of {len(rows)} rows to re-grade")
+    n, t0 = 0, time.perf_counter()
+    lock = threading.Lock()
+
+    def one(r):
+        smp = samples[(r["subtask"], r["app"], r["system"])]
+        if not (r.get("answer") or "").strip():
+            return {**r, "rubric": new}
+        try:
+            g = judge_one_skill(smp, r["answer"], judge_id=judge, rubric_id=new)
+        except Exception as e:
+            return {**r, "rubric": new, "error": f"judge: {type(e).__name__}"}
+        return {**r, "rubric": new, "passed": passed(g),
+                "c": g.get("correctness"), "p": g.get("completeness"),
+                "u": g.get("usability"), "fatal": bool(g.get("fatal_error")),
+                "n_violated": sum(1 for v in (g.get("requirements") or {}).values()
+                                  if v.get("verdict") == "violated"),
+                "requirements": {k: v.get("verdict")
+                                 for k, v in (g.get("requirements") or {}).items()}}
+
+    with dst.open("a") as f, ThreadPoolExecutor(max_workers=5) as pool:
+        for fut in as_completed([pool.submit(one, r) for r in todo]):
+            with lock:
+                f.write(json.dumps(fut.result(), ensure_ascii=False) + "\n"); f.flush()
+                n += 1
+                if n % 50 == 0:
+                    print(f"    {n}/{len(todo)}  {time.perf_counter()-t0:.0f}s", flush=True)
+    print(f"  {condition}: {n} rows re-graded under {new}")
+    return n
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--regrade", metavar="NEW_RUBRIC",
+                    help="re-grade stored repair rows under NEW_RUBRIC; no new answers")
     ap.add_argument("--arm", default="rich")
     ap.add_argument("--judge", default="gpt56sol")
     ap.add_argument("--rubric", default="r33")
@@ -152,6 +203,12 @@ def main() -> int:
     ap.add_argument("--models", default="")
     ap.add_argument("--pilot", type=int, default=0, help="only the first N failing cells")
     a = ap.parse_args()
+
+    if a.regrade:
+        tot = sum(regrade(a.arm, c, a.judge, a.rubric, a.regrade)
+                  for c in a.conditions.split(","))
+        print(f"\n{tot} rows re-graded {a.rubric} -> {a.regrade}")
+        return 0
 
     cells = load_cells(a.arm, a.judge, a.rubric, a.run)
     if a.models:

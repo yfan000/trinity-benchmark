@@ -135,7 +135,7 @@
   "J": 1,
   "known_variance": {
    "model_resample": "58 of 161 failing cells recovered on a plain redraw = 11% of all cells, one direction only",
-   "judge_repeat": "2.1pp pass rate, 12 of 141 verdicts, measured on an earlier judge; unmeasured for gpt56sol"
+   "judge_repeat": "MEASURED for gpt56sol on 2026-10-01, from the r33/r34 double-grading of identical answers: 207 of 9,712 per-requirement verdicts flipped on rules r34 did NOT change = 2.13%. Cell-level pass/fail: bare 15/528 (2.8%), rich 22/528 (4.2%). Matches the 2.1pp previously recorded for an earlier judge, so the instability is a property of LLM judging here rather than of this judge."
   }
  },
  "judge": {
@@ -145,8 +145,11 @@
  },
  "not_measured": [
   "monetary cost",
-  "judge repeat-disagreement for gpt56sol",
   "contract-layer contribution",
   "execution validation"
- ]
+ ],
+ "measured_incidentally": {
+  "judge_repeat_gpt56sol": "2.13% of verdicts, 2.8-4.2% of cells \u2014 obtained free from grading the same answers under r33 and r34",
+  "r34_net_effect": "ZERO on pass rates (rich 367->367, bare 82->81). The fix removed a genuine rule contradiction but does not move the headline; its only asymmetric signature is allocation_matches_scaling_notes, 17 cleared vs 5 newly fired."
+ }
 }

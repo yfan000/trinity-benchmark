@@ -1,0 +1,45 @@
+{
+ "version": "v10cat",
+ "samples": 132,
+ "expected_per_model": 132,
+ "by_model": {
+  "gemma-4-31b": 132,
+  "gpt-oss-120b": 132,
+  "inkling-bf16": 125,
+  "llama-3.1-8b": 132,
+  "nemotron-3-ultra": 132
+ },
+ "short_by_model": {
+  "inkling-bf16": 7
+ },
+ "total_answered": 653,
+ "rows_with_metadata": 653,
+ "rows_without_metadata": 0,
+ "finish_reason": {
+  "stop": 651,
+  "length": 2
+ },
+ "temperature": [
+  null
+ ],
+ "max_tokens_by_model": {
+  "gemma-4-31b": [
+   4096
+  ],
+  "gpt-oss-120b": [
+   16384
+  ],
+  "inkling-bf16": [
+   16384
+  ],
+  "llama-3.1-8b": [
+   4096
+  ],
+  "nemotron-3-ultra": [
+   16384
+  ]
+ },
+ "tokens_in": 606670,
+ "tokens_out": 1421353,
+ "latency_s_total": 15590.2
+}

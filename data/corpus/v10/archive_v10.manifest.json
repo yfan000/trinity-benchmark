@@ -1,0 +1,50 @@
+{
+ "corpus": "v10",
+ "built": "2026-10-01T23:23:48Z",
+ "git_commit": "4a2f726fdb3545025f3affe6bd1bf8cd98b488e1",
+ "git_dirty": true,
+ "rows": 3011,
+ "arms": {
+  "bare": {
+   "samples": 132,
+   "answers": 659,
+   "grade_passes": [
+    "grades_v10bare__gpt56sol__r33__SKILLMODE__run1.jsonl"
+   ]
+  },
+  "base": {
+   "samples": 132,
+   "answers": 0,
+   "grade_passes": []
+  },
+  "cat": {
+   "samples": 132,
+   "answers": 603,
+   "grade_passes": []
+  },
+  "closedworld": {
+   "samples": 128,
+   "answers": 512,
+   "grade_passes": [
+    "grades_v10closedworld__gpt56terra__r33__SKILLMODE__run1.jsonl"
+   ]
+  },
+  "mcp": {
+   "samples": 132,
+   "answers": 583,
+   "grade_passes": [
+    "grades_v10mcp__gpt56sol__r33__SKILLMODE__run1.jsonl"
+   ]
+  },
+  "rich": {
+   "samples": 132,
+   "answers": 654,
+   "grade_passes": [
+    "grades_v10rich__gpt56sol__r33__SKILLMODE__run1.jsonl"
+   ]
+  }
+ },
+ "sha256": "35084b912596fe0d",
+ "size_mb": 37.6,
+ "schema": "one row per (arm, model, anchor); self-contained \u2014 prompt, answer, every grading pass with per-requirement verdicts and evidence, plus run metadata"
+}

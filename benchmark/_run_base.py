@@ -186,7 +186,16 @@ def ask(model: str, prompt: str, style: str = "plain") -> tuple[str, str]:
 # Argo REFUSES it: `temperature=0` returns HTTP 400 "Unsupported value: 'temperature'", the
 # same case judge/client.py:44 records for OpenAI reasoning models. So it is sent only to the
 # open-weight endpoints.
-TEMPERATURE = 0.0
+# OVERRIDABLE, because a decoding change must not silently split an experiment. `bare` and
+# `rich` were collected before this setting existed, at whatever the endpoint defaulted to.
+# Collecting `cat` at 0.0 would make the middle rung of the ladder differ from its endpoints
+# in decoding as well as in content, and the arm effect could not be separated from the
+# decoding effect. So an arm that must match earlier-collected siblings sets
+# TRINITY_TEMPERATURE=none and the parameter is omitted exactly as it was then.
+#
+# Either way the resolved value is recorded on every row, which is the part that was missing.
+_t = __import__("os").environ.get("TRINITY_TEMPERATURE", "0.0")
+TEMPERATURE = None if _t.lower() in ("none", "") else float(_t)
 
 
 def ask_messages(model: str, messages: list[dict]) -> tuple[str, str, dict]:
@@ -210,7 +219,7 @@ def ask_messages(model: str, messages: list[dict]) -> tuple[str, str, dict]:
             "max_tokens": mt}
     if kind == "argo":
         body["user"] = config.ARGO_USER
-    else:
+    elif TEMPERATURE is not None:
         body["temperature"] = TEMPERATURE
     meta = {"endpoint": kind, "max_tokens": mt,
             "temperature": body.get("temperature"), "attempts": 0,
