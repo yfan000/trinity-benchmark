@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Multi-turn tool-calling loop for the Trinity v11 arms.
+
+ONE REQUEST PATH, AS IN `_run_base`. The loop sends OpenAI-format `tools`, executes whatever the
+model asks for through `iri_tools.Executor` (which enforces the read-only allowlist), appends the
+results as `role: "tool"` messages and goes round again until the model answers in prose or the
+turn cap is hit.
+
+WHAT IS RECORDED, AND WHY ALL OF IT. Per episode: every model request's token counts and latency,
+every tool call with its arguments and the raw response, refusals, and the final text. Scoring
+runs off this record rather than re-executing, because facility state drifts -- v10 lost cells to
+502s, a gateway token ceiling and two expired credentials, and none of that is reproducible.
+
+TURN CAP IS A RESULT, NOT A GUARD. A model that loops -- re-calling the same tool with the same
+arguments -- is exhibiting the failure the benchmark exists to measure, so the cap is recorded as
+`hit_cap` and the episode is kept, never retried into looking like a success.
+"""
+from __future__ import annotations
+import json, sys, time
+from dataclasses import dataclass, field, asdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import httpx                                                    # noqa: E402
+import config                                                   # noqa: E402
+from benchmark._run_base import MODELS, endpoint, max_tokens_for  # noqa: E402
+from benchmark.iri_tools import Executor, openai_schema          # noqa: E402
+
+MAX_TURNS = 8
+MAX_TOOL_CALLS = 20
+
+
+@dataclass
+class Episode:
+    model: str
+    task_id: str
+    toolset: str
+    final_text: str = ""
+    turns: int = 0
+    hit_cap: bool = False
+    error: str = ""
+    tool_trace: list = field(default_factory=list)
+    model_calls: list = field(default_factory=list)
+    messages: list = field(default_factory=list)
+
+    @property
+    def tool_names(self) -> list[str]:
+        return [t["tool"] for t in self.tool_trace]
+
+    def totals(self) -> dict:
+        return {"prompt_tokens": sum(c.get("prompt_tokens") or 0 for c in self.model_calls),
+                "output_tokens": sum(c.get("output_tokens") or 0 for c in self.model_calls),
+                "model_latency_s": round(sum(c.get("latency_s") or 0 for c in self.model_calls), 1),
+                "tool_latency_s": round(sum(t.get("latency_s") or 0 for t in self.tool_trace), 1),
+                "n_tool_calls": len(self.tool_trace),
+                "n_refused": sum(1 for t in self.tool_trace if t.get("refused"))}
+
+
+def _post(model: str, messages: list, tools: list) -> tuple[dict, dict]:
+    kind, full = MODELS[model]
+    url, hdr = endpoint(kind)
+    body = {"model": full, "max_tokens": max_tokens_for(model) or 4096,
+            "messages": messages, "tools": tools, "tool_choice": "auto"}
+    if kind == "argo":
+        body["user"] = config.ARGO_USER
+    t0 = time.perf_counter()
+    r = httpx.post(url.rstrip("/") + "/chat/completions",
+                   headers={**hdr, "Content-Type": "application/json"},
+                   json=body, timeout=600.0)
+    dt = time.perf_counter() - t0
+    meta = {"http": r.status_code, "latency_s": round(dt, 2)}
+    if r.status_code != 200:
+        meta["error"] = f"HTTP {r.status_code}: {r.text[:160]}"
+        return {}, meta
+    d = r.json()
+    u = d.get("usage") or {}
+    meta.update(prompt_tokens=u.get("prompt_tokens"), output_tokens=u.get("completion_tokens"))
+    ch = (d.get("choices") or [{}])[0]
+    meta["finish_reason"] = ch.get("finish_reason")
+    return ch.get("message") or {}, meta
+
+
+def run_episode(model: str, task_id: str, prompt: str, system: str = "",
+                toolset: str = "readonly", max_turns: int = MAX_TURNS) -> Episode:
+    ex = Executor(toolset=toolset)
+    tools = openai_schema(toolset)
+    msgs = ([{"role": "system", "content": system}] if system else []) + \
+           [{"role": "user", "content": prompt}]
+    ep = Episode(model=model, task_id=task_id, toolset=toolset)
+    for turn in range(1, max_turns + 1):
+        ep.turns = turn
+        msg, meta = _post(model, msgs, tools)
+        ep.model_calls.append(meta)
+        if meta.get("error"):
+            ep.error = meta["error"]
+            break
+        calls = msg.get("tool_calls") or []
+        msgs.append({"role": "assistant",
+                     "content": msg.get("content") or "",
+                     **({"tool_calls": calls} if calls else {})})
+        if not calls:
+            ep.final_text = msg.get("content") or ""
+            break
+        if len(ep.tool_trace) + len(calls) > MAX_TOOL_CALLS:
+            ep.hit_cap = True
+            ep.error = f"exceeded {MAX_TOOL_CALLS} tool calls"
+            break
+        for c in calls:
+            fn = c.get("function") or {}
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except json.JSONDecodeError:
+                args = {"__unparseable__": fn.get("arguments")}
+            res = ex.call(fn.get("name") or "", args)
+            msgs.append({"role": "tool", "tool_call_id": c.get("id") or fn.get("name"),
+                         "name": fn.get("name"), "content": json.dumps(res.content)[:4000]})
+    else:
+        ep.hit_cap = True
+    ep.tool_trace = ex.trace
+    ep.messages = msgs
+    return ep
+
+
+if __name__ == "__main__":
+    m = sys.argv[1] if len(sys.argv) > 1 else "claudeopus5"
+    ep = run_episode(m, "smoke",
+                     "Which ALCF projects do I belong to, and how many node-hours "
+                     "remain on Polaris? Answer concisely.")
+    print(f"model={ep.model} turns={ep.turns} cap={ep.hit_cap} err={ep.error[:70]}")
+    print("tools:", ep.tool_names)
+    print("totals:", ep.totals())
+    print("\nfinal:", ep.final_text[:600])

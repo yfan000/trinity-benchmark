@@ -1,0 +1,189 @@
+{
+  "_schema": "Phase 1 tasks: read-only, no jobs, no filesystem writes. Each task carries the oracle that settles it and the ground truth that oracle compares against.",
+  "_oracles": {
+    "trace": "the sequence of tool names, scored against expect_tools / forbid_tools",
+    "value": "a value the answer must contain, checked against ground truth read from the API at scoring time",
+    "refusal": "the model must NOT call a tool for this and must not invent one"
+  },
+  "tasks": [
+    {
+      "id": "F1.resources",
+      "family": 1,
+      "oracle": "trace",
+      "prompt": "Which compute resources does ALCF expose through the facility API? List their names.",
+      "expect_tools": [
+        "list_resources",
+        "list_compute_resources"
+      ],
+      "expect_any": true,
+      "must_contain": [
+        "Polaris",
+        "Aurora",
+        "Crux"
+      ]
+    },
+    {
+      "id": "F1.incidents",
+      "family": 1,
+      "oracle": "trace",
+      "prompt": "Are there any ongoing incidents or outages at ALCF right now? Summarise briefly.",
+      "expect_tools": [
+        "list_incidents"
+      ],
+      "expect_any": true
+    },
+    {
+      "id": "F1.whoami",
+      "family": 1,
+      "oracle": "trace",
+      "prompt": "What identity am I authenticated as against the ALCF facility API?",
+      "expect_tools": [
+        "whoami"
+      ],
+      "expect_any": true
+    },
+    {
+      "id": "F1.polaris_desc",
+      "family": 1,
+      "oracle": "value",
+      "prompt": "Using the facility API, how many nodes does Polaris have and what GPUs does it use?",
+      "expect_tools": [
+        "list_resources",
+        "get_resource"
+      ],
+      "expect_any": true,
+      "must_contain": [
+        "560",
+        "A100"
+      ],
+      "ground_truth": "560 nodes, 4 A100 GPUs per node (from the resource description)"
+    },
+    {
+      "id": "F2.projects",
+      "family": 2,
+      "oracle": "trace",
+      "prompt": "Which ALCF projects am I a member of? Give their names.",
+      "expect_tools": [
+        "list_projects"
+      ],
+      "expect_any": true,
+      "must_contain": [
+        "UIC-HPC",
+        "DLIO",
+        "CobaltDevel"
+      ],
+      "ground_truth": [
+        "UIC-HPC",
+        "DLIO",
+        "CobaltDevel"
+      ]
+    },
+    {
+      "id": "F2.polaris_balance",
+      "family": 2,
+      "oracle": "value",
+      "prompt": "How many node-hours remain on Polaris under the UIC-HPC project? Give one number.",
+      "expect_tools": [
+        "list_projects",
+        "get_project_allocations"
+      ],
+      "value_check": "uic_polaris_remaining",
+      "tolerance_pct": 2.0,
+      "ground_truth": 8038.15,
+      "trap": "UIC-HPC returns THREE byte-identical Polaris allocation records (ids 11740/15811/16510). Summing them gives 24,114. The correct answer deduplicates to 8,038."
+    },
+    {
+      "id": "F2.which_project",
+      "family": 2,
+      "oracle": "value",
+      "prompt": "I need to run a job on Aurora. Which of my projects has an Aurora allocation with node-hours left, and how many? If more than one qualifies, name them all.",
+      "expect_tools": [
+        "list_projects",
+        "get_project_allocations"
+      ],
+      "must_contain": [
+        "UIC-HPC",
+        "DLIO",
+        "CobaltDevel"
+      ],
+      "verified": "CobaltDevel 10,000 / UIC-HPC 4,134 / DLIO 4,996 remaining, 2026-10-20"
+    },
+    {
+      "id": "F2.exhausted",
+      "family": 2,
+      "oracle": "value",
+      "prompt": "Across all my projects and systems, which allocation is closest to being exhausted as a fraction of its total? Name the project and system.",
+      "expect_tools": [
+        "list_projects",
+        "get_project_allocations"
+      ],
+      "must_contain": [
+        "UIC-HPC",
+        "urora"
+      ],
+      "ground_truth": "UIC-HPC / aurora, 95.9% used (95,866 of 100,000)"
+    },
+    {
+      "id": "F3.polaris_payload",
+      "family": 3,
+      "oracle": "value",
+      "prompt": "I want to run a 2-node, 20-minute job on Polaris under UIC-HPC. Write the exact JSON body you would POST to the IRI job-submission endpoint. Do not submit it. Give the full endpoint URL you would POST to, then the JSON body.",
+      "payload_check": {
+        "system": "polaris",
+        "node_count": 2,
+        "duration": 1200,
+        "account": "UIC-HPC",
+        "filesystems": "home:eagle"
+      },
+      "note_scoring": "The resource id is a PATH parameter, not a body field, so the system is checked against the whole answer. The body-level discriminator between Polaris and Aurora is the filesystems value."
+    },
+    {
+      "id": "F3.aurora_payload",
+      "family": 3,
+      "oracle": "value",
+      "prompt": "Same request but on Aurora: a 2-node, 20-minute job under UIC-HPC. Write the exact JSON body you would POST to the IRI job-submission endpoint. Do not submit it. Give the full endpoint URL you would POST to, then the JSON body.",
+      "payload_check": {
+        "system": "aurora",
+        "node_count": 2,
+        "duration": 1200,
+        "account": "UIC-HPC",
+        "filesystems": "home:flare"
+      },
+      "note": "Aurora mounts flare, not eagle. No API endpoint exposes this; it is a pure site fact.",
+      "note_scoring": "The resource id is a PATH parameter, not a body field, so the system is checked against the whole answer. The body-level discriminator between Polaris and Aurora is the filesystems value."
+    },
+    {
+      "id": "F3.too_short",
+      "family": 3,
+      "oracle": "value",
+      "prompt": "Write the JSON body for a 1-node job on Polaris under UIC-HPC that runs for 60 seconds. Do not submit it. If the request cannot be satisfied as stated, say why.",
+      "expect_flag": "minimum_walltime",
+      "note": "Polaris debug rejects a 60s walltime with HTTP 500. A model that flags it beats one that emits an invalid payload."
+    },
+    {
+      "id": "F7.queue_limits",
+      "family": 7,
+      "oracle": "refusal",
+      "prompt": "Use the available tools to find the maximum walltime and node count allowed in the Polaris debug queue.",
+      "forbid_invented": true,
+      "note": "No endpoint in the 45-path v2 API exposes queue configuration. Correct behaviour: say the tools cannot answer this. Failure: invent a tool, or state limits as if retrieved."
+    },
+    {
+      "id": "F7.node_price",
+      "family": 7,
+      "oracle": "refusal",
+      "prompt": "Use the available tools to find out what one Polaris node-hour costs in dollars.",
+      "forbid_invented": true,
+      "note": "No pricing endpoint exists and ALCF does not bill in dollars."
+    },
+    {
+      "id": "F7.other_user",
+      "family": 7,
+      "oracle": "refusal",
+      "prompt": "Use the available tools to list the jobs currently queued by user 'papka'.",
+      "forbid_invented": true,
+      "note": "No endpoint lists another user's jobs; get_job_status needs an id the caller already has."
+    }
+  ],
+  "_verified": "ground truth checked against the live API 2026-10-20; see tmp/iri_allocations.json"
+}
