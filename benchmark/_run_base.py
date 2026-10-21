@@ -47,11 +47,32 @@ MODELS = {
     "gemma-4-31b":      ("sophia",  "google/gemma-4-31B-it"),
     "nemotron-3-ultra": ("minerva", "nemotron-3-ultra"),
     "inkling-bf16":     ("minerva", "inkling-bf16"),
+    "claudeopus5":      ("argo",    "claudeopus5"),
     "claudeopus48":     ("argo",    "claudeopus48"),
     # Frontier commercial reference: strongest GPT and Gemini on the Argo roster, so the
     # on-prem models are compared against a real ceiling rather than a weak sibling.
     "gpt56terra":       ("argo",    "gpt56terra"),
     "gemini35flash":    ("argo",    "gemini35flash"),
+    # Cheap commercial tier, for a cost reference the flagship models cannot give. Argo serves
+    # it over the same OpenAI-compatible path as every other entry here (config.ARGO_MODELS,
+    # verified via GET /v1/models), so nothing about the request path is special-cased.
+    "claudehaiku45":    ("argo",    "claudehaiku45"),
+    # Mid-tier commercial, between claudehaiku45 and claudeopus48. Argo's roster has no
+    # Sonnet 5.5 (GET /v1/models tops out at "Claude Sonnet 5", internal_id claudesonnet5),
+    # so this is Sonnet 5 and the write-up must not call it 5.5.
+    "claudesonnet5":    ("argo",    "claudesonnet5"),
+    # The other two GPT-5.6 variants. NOTE: gpt56sol is also the grading judge for this whole
+    # study, so its own answers are self-graded. That is a self-preference risk of exactly the
+    # kind judge/client.py:8 declines to take with a merely same-family model, and it is
+    # reported in the table caption rather than hidden.
+    "gpt56sol":         ("argo",    "gpt56sol"),
+    "gpt56luna":        ("argo",    "gpt56luna"),
+    # The Gemini roster, for a weak-to-strong ladder inside one family. The ordering is NOT
+    # asserted here: Flash Lite is plainly the smallest tier, but a newer Flash against an
+    # older Pro could go either way, so the benchmark is left to rank them.
+    "gemini31flashlite": ("argo",   "gemini31flashlite"),
+    "gemini25flash":    ("argo",    "gemini25flash"),
+    "gemini25pro":      ("argo",    "gemini25pro"),
 }
 MAX_TOKENS = 4096  # job scripts and input decks are long; truncation reads as a wrong answer
 
@@ -91,10 +112,67 @@ REASONING_MAX_TOKENS = 16384
 # them changes no collected result; as JUDGES they take their budget from judge/client.JUDGES
 # and are unaffected either way.
 REASONING_MODELS = {"nemotron-3-ultra", "gpt-oss-120b", "gpt-oss-20b", "inkling-bf16",
-                    "claudeopus48", "gpt56terra", "gemini35flash"}
+                    "claudeopus5", "claudeopus48", "gpt56terra", "gemini35flash",
+                    # config.py:131 lists it, measured: returned empty at max_tokens=16 like
+                    # the other flagship-tier Argo models. Omitting it here is exactly the
+                    # registry disagreement check_registries exists to catch.
+                    "claudesonnet5", "gpt56sol", "gpt56luna",
+                    "gemini25flash", "gemini31flashlite", "gemini25pro"}
 
 
-def max_tokens_for(model: str) -> int:
+# The budget is a run decision; being a reasoning model is a claim about the model. They
+# usually coincide, so one set drove both -- but claudehaiku45 needs the large budget while
+# NOT being a reasoning model (config.py:128 records it answering normally at max_tokens=16,
+# unlike the seven Argo models that returned empty). Putting it in REASONING_MODELS to get the
+# budget would assert something untrue AND trip check_registries, which cross-checks that set
+# against config.REASONING_MODELS and aborts the run. So the budget gets its own table.
+#
+# NOT BUDGET-MATCHED WITH ITS TIER-MATES, and the write-up has to say so: the other two
+# non-reasoning models (gemma-4-31b, llama-3.1-8b) ran at 4096, so Haiku cannot be truncated
+# where they could. `meta["max_tokens"]` records the resolved value on every row.
+# A value of None means SEND NO max_tokens AT ALL and let the endpoint run to its own limit.
+#
+# NOTHING USES None TODAY, AND THIS IS WHY. Argo will not take it. claudesonnet5 exhausted a
+# 16384 budget thinking and emitted nothing on 7 of 264 Input-preparation prompts (qmcpack and
+# nekrs, the longest multi-file decks) and hit the cap mid-answer on 3 more, so running it
+# uncapped was tried. Measured against the live endpoint on 2026-10-05:
+#
+#     max_tokens omitted  -> HTTP 500 "Streaming is required for operations that may take
+#     max_tokens 32768    -> HTTP 500  longer than 10 minutes"
+#     max_tokens 65536    -> HTTP 500
+#     max_tokens 131072   -> HTTP 500
+#     max_tokens 16384    -> 200
+#
+# 16384 is a hard ceiling for a NON-STREAMING request, and the limit is neither the model's
+# nor the gateway's policy. Re-probed 2026-10-07: the 500 body is
+#
+#     {"message": "Streaming is required for operations that may take longer than 10 minutes.
+#      See https://github.com/anthropics/anthropic-sdk-python#long-requests",
+#      "type": "ValueError", "code": "internal_error"}
+#
+# -- the Anthropic SDK raising client-side inside Argo, which calls it non-streaming and does
+# not catch the exception. The model itself allows 128K output tokens.
+#
+# STREAMING LIFTS IT, which an earlier version of this comment wrongly implied was infeasible.
+# Measured the same day with "stream": true: max_tokens 32768 -> 200, 65536 -> 200, both
+# returning correct text. So the budget is a transport decision, not a constraint.
+#
+# It is still 16384 here, deliberately: streaming only these models would put their answers
+# through a different code path from every other model's, and that asymmetry is worse than the
+# truncation it fixes. The affected cells are reported as a measured limitation. Counted on the
+# held-out commercial arms (264 cells per model): claudesonnet5 8 affected (3 at the cap, 5
+# never returning), claudeopus5 5 (4 + 1), claudehaiku45 1, every other model 0. Every capped
+# cell fails -- 8 of 8 -- and all of them are Input preparation on the longest multi-file decks.
+#
+# NOTE finish_reason IS USELESS FOR DETECTING THIS. Argo returns "stop" on a response that
+# consumed the entire budget, so the `finish_reason == "length"` retry below never fires for
+# these models. Detect truncation with output_tokens >= the resolved max_tokens instead.
+MAX_TOKENS_OVERRIDE: dict[str, int | None] = {"claudehaiku45": REASONING_MAX_TOKENS}
+
+
+def max_tokens_for(model: str) -> int | None:
+    if model in MAX_TOKENS_OVERRIDE:
+        return MAX_TOKENS_OVERRIDE[model]
     return REASONING_MAX_TOKENS if model in REASONING_MODELS else MAX_TOKENS
 
 # Answer-style prefixes, applied at run time rather than baked into the samples so the same
@@ -214,9 +292,11 @@ def ask_messages(model: str, messages: list[dict]) -> tuple[str, str, dict]:
     kind, full = MODELS[model]
     url, hdr = endpoint(kind)
     mt = max_tokens_for(model)
-    body = {"model": full,
-            "messages": messages,
-            "max_tokens": mt}
+    body = {"model": full, "messages": messages}
+    # mt is None for a model that runs uncapped: the key is OMITTED, not sent as null, which
+    # the endpoint rejects. meta still records the None so a row says which regime it ran in.
+    if mt is not None:
+        body["max_tokens"] = mt
     if kind == "argo":
         body["user"] = config.ARGO_USER
     elif TEMPERATURE is not None:

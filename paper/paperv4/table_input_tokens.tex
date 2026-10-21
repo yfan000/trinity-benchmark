@@ -1,0 +1,54 @@
+\begin{table}[t]
+\centering
+\caption{Mean input tokens per call, by model and subtask, across the augmentation ladder. \textbf{Bold} marks the leanest model in each column, within its own group. Input tokens are a property of the prompt, so the open-weight re-measurement and the commercial run's own counters measure the same quantity; commercial figures cover held-out anchors only.}
+\label{tab:input-tokens}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Model & Soft. & Input & Res. & Batch & All \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{bare}: task specification only}\\
+Gemma-4-31B      & 240 & 935 & 592 & 365 & 496 \\
+GPT-OSS-120B     & 283 & 949 & 623 & 396 & 528 \\
+Inkling-BF16     & \textbf{231} & \textbf{894} & \textbf{571} & \textbf{344} & \textbf{459} \\
+Llama-3.1-8B     & 253 & 923 & 593 & 365 & 498 \\
+Nemotron-3-Ultra & 240 & 931 & 593 & 361 & 495 \\
+Claude Haiku 4.5 & 248 & 1,008 & 619 & 382 & 504 \\
+Claude Opus 4.8  & 356 & 1,406 & 870 & 529 & 707 \\
+Claude Sonnet 5  & 356 & 1,402 & 870 & 529 & 698 \\
+Gemini 3.1 Flash Lite& 226 & 928 & 582 & 351 & 466 \\
+Gemini 3.5 Flash & 226 & 928 & 582 & 351 & 466 \\
+GPT-5.6 Luna     & \textbf{220} & \textbf{893} & \textbf{564} & \textbf{333} & \textbf{449} \\
+GPT-5.6 Sol      & \textbf{220} & \textbf{893} & \textbf{564} & \textbf{333} & \textbf{449} \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{catalog}: {}+{} facility facts}\\
+Gemma-4-31B      & 874 & 1,134 & 1,003 & 840 & 947 \\
+GPT-OSS-120B     & 874 & 1,138 & 1,005 & 844 & 950 \\
+Inkling-BF16     & \textbf{822} & \textbf{1,063} & \textbf{953} & \textbf{792} & \textbf{884} \\
+Llama-3.1-8B     & 851 & 1,112 & 974 & 810 & 921 \\
+Nemotron-3-Ultra & 883 & 1,129 & 998 & 818 & 941 \\
+Claude Haiku 4.5 & 981 & 1,221 & 1,042 & 909 & 1,014 \\
+Claude Opus 4.8  & 1,427 & 1,694 & 1,456 & 1,250 & 1,425 \\
+Claude Sonnet 5  & 1,427 & 1,664 & 1,456 & 1,250 & 1,414 \\
+Gemini 3.1 Flash Lite& 860 & 1,133 & 991 & 830 & 929 \\
+Gemini 3.5 Flash & 860 & 1,133 & 991 & 830 & 929 \\
+GPT-5.6 Luna     & \textbf{811} & \textbf{1,090} & \textbf{943} & \textbf{785} & \textbf{882} \\
+GPT-5.6 Sol      & \textbf{811} & \textbf{1,090} & \textbf{943} & \textbf{785} & \textbf{882} \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{rich}: {}+{} worked example}\\
+Gemma-4-31B      & 874 & 2,102 & 1,003 & 1,216 & 1,226 \\
+GPT-OSS-120B     & 874 & 1,980 & 1,005 & 1,191 & 1,197 \\
+Inkling-BF16     & \textbf{822} & \textbf{1,810} & \textbf{953} & \textbf{1,142} & \textbf{1,097} \\
+Llama-3.1-8B     & 851 & 1,956 & 974 & 1,154 & 1,168 \\
+Nemotron-3-Ultra & 883 & 2,090 & 998 & 1,190 & 1,218 \\
+Claude Haiku 4.5 & 981 & 2,176 & 1,042 & 1,344 & 1,278 \\
+Claude Opus 4.8  & 1,427 & 2,867 & 1,456 & 1,855 & 1,770 \\
+Claude Sonnet 5  & 1,427 & 2,749 & 1,456 & 1,855 & 1,729 \\
+Gemini 3.1 Flash Lite& 859 & 2,117 & 990 & 1,214 & 1,183 \\
+Gemini 3.5 Flash & 859 & 2,117 & 990 & 1,214 & 1,183 \\
+GPT-5.6 Luna     & \textbf{811} & \textbf{1,945} & \textbf{943} & \textbf{1,141} & \textbf{1,110} \\
+GPT-5.6 Sol      & \textbf{811} & \textbf{1,945} & \textbf{943} & \textbf{1,141} & \textbf{1,110} \\
+\bottomrule
+\end{tabular}
+\end{table}

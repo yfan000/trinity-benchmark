@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering
+\caption{Pass rate (\%) after iterative retries ($k=3$ rounds), by model and subtask (held-out anchors; 25/13/25/25 cells, 88 per model). All models answer byte-identical prompts and are graded by the same judge under rubric r34. Open-weight models are listed first, then commercial, alphabetically within each, as in Table~\ref{tab:recovery}. \textbf{Bold} marks the best value in each column within each family. Software selection and batch-job creation are saturated after repair, so most models tie at the top there and the mark carries little information; input preparation is the only column that still separates models. $^{\dagger}$GPT-5.6 Sol is also the judge for every grading in this paper, so its row is not independent of the grading and is never marked. Two models answered fewer input-preparation prompts and have smaller denominators there: Inkling-BF16 (8), Claude Sonnet 5 (11).}
+\label{tab:repair-pass}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Model & Soft. & Input & Res. & Batch & All \\
+\midrule
+Gemma-4-31B & 96 & 38 & 88 & 92 & 84 \\
+GPT-OSS-120B & 96 & 54 & \textbf{100} & 96 & 91 \\
+Inkling-BF16 & \textbf{100} & \textbf{100} & \textbf{100} & 96 & \textbf{99} \\
+Llama-3.1-8B & 96 & 15 & 72 & 84 & 74 \\
+Nemotron-3-Ultra & \textbf{100} & 62 & 92 & \textbf{100} & 92 \\
+\midrule
+Claude Haiku 4.5 & \textbf{100} & 38 & 96 & \textbf{100} & 90 \\
+Claude Sonnet 5 & \textbf{100} & \textbf{100} & 96 & 96 & 98 \\
+Gemini 3.1 Flash Lite & \textbf{100} & 69 & \textbf{100} & \textbf{100} & 95 \\
+Gemini 3.5 Flash & \textbf{100} & 92 & \textbf{100} & \textbf{100} & \textbf{99} \\
+GPT-5.6 Luna & \textbf{100} & 85 & 96 & \textbf{100} & 97 \\
+GPT-5.6 Sol$^{\dagger}$ & 100 & 92 & 100 & 100 & 99 \\
+\bottomrule
+\end{tabular}
+\end{table}

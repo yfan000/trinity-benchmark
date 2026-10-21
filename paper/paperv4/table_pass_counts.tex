@@ -1,0 +1,41 @@
+\begin{table}[t]
+\centering
+\caption{Instances passed, by model and subtask, across the augmentation ladder (held-out anchors). A pass requires no fatal requirement and correctness, completeness and usability all at least 2. Cells are paired across the three arms: a prompt counts only where all three arms produced an answer, so each block has the same denominator and the rungs are directly comparable. Per-subtask cell counts are given in the header row; Inkling-BF16 has fewer input-preparation cells because it returned no answer on some of those prompts. Models are ordered by their top-rung total.}
+\label{tab:pass-by-model}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccr}
+\toprule
+Model & Soft. & Input & Res. & Batch & Total \\
+\midrule
+\emph{Cells per model} & 25 & 13/8 & 25 & 25 & 88/83 \\
+\midrule
+\multicolumn{6}{l}{\emph{Unaugmented prompts}}\\
+Inkling-BF16     & 11 & 4 & 4 & 1 & 20/83 \\
+Nemotron-3-Ultra & 10 & 2 & 4 & 1 & 17/88 \\
+Gemma-4-31B      & 12 & 2 & 3 & 0 & 17/88 \\
+GPT-OSS-120B     & 4 & 1 & 1 & 0 & 6/88 \\
+Llama-3.1-8B     & 7 & 0 & 0 & 0 & 7/88 \\
+\cmidrule(l){1-6}
+All models       & 44 & 9 & 12 & 2 & 67/435 \\
+\midrule
+\multicolumn{6}{l}{\emph{Augmented: catalog facts}}\\
+Inkling-BF16     & 24 & 4 & 20 & 21 & 69/83 \\
+Nemotron-3-Ultra & 25 & 6 & 21 & 18 & 70/88 \\
+Gemma-4-31B      & 25 & 2 & 21 & 12 & 60/88 \\
+GPT-OSS-120B     & 22 & 2 & 23 & 10 & 57/88 \\
+Llama-3.1-8B     & 19 & 0 & 2 & 6 & 27/88 \\
+\cmidrule(l){1-6}
+All models       & 115 & 14 & 87 & 67 & 283/435 \\
+\midrule
+\multicolumn{6}{l}{\emph{Augmented: catalog facts + worked example}}\\
+Inkling-BF16     & 25 & 4 & 22 & 23 & 74/83 \\
+Nemotron-3-Ultra & 25 & 6 & 22 & 21 & 74/88 \\
+Gemma-4-31B      & 24 & 4 & 21 & 20 & 69/88 \\
+GPT-OSS-120B     & 24 & 3 & 24 & 12 & 63/88 \\
+Llama-3.1-8B     & 20 & 1 & 6 & 17 & 44/88 \\
+\cmidrule(l){1-6}
+All models       & 118 & 18 & 95 & 93 & 324/435 \\
+\bottomrule
+\end{tabular}
+\end{table}

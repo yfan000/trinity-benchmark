@@ -1,0 +1,14 @@
+\begin{table}[t]
+\centering
+\caption{Gemini 3.1 Flash Lite on the held-out split: cells passed per augmentation arm and subtask, out of 88 prompts. A pass requires no fatal violation and all three dimensions $\geq 2$. Judge gpt56sol, rubric r34.}
+\label{tab:gemini31flashlite-pass}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Arm} & \textbf{Software} & \textbf{Input prep.} & \textbf{Resource} & \textbf{Batch job} & \textbf{Overall} \\
+\midrule
+bare & 14/25 & 1/13 & 7/25 & 1/25 & \textbf{23/88} (26\%) \\
++catalog & 25/25 & 2/13 & 20/25 & 16/25 & \textbf{63/88} (72\%) \\
++example & 25/25 & 4/13 & 21/25 & 22/25 & \textbf{72/88} (82\%) \\
+\bottomrule
+\end{tabular}
+\end{table}

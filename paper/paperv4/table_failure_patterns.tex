@@ -1,0 +1,46 @@
+\begin{table*}[t]
+\centering
+\caption{Percentage of \emph{evaluated} cells violating each requirement under the \emph{bare}, \emph{catalog} and \emph{rich} arms, held-out anchors, grouped by how the requirement responds to the ladder. Higher is worse. A requirement is evaluated only on cells in its own scope, so the denominator is the per-row $n$: 125 open-weight and 150 commercial cells for requirements scoped to one subtask, 60 and 75 for input-preparation requirements, and 10--12 or 5--6 for application-specific ones, where a single cell is 10--20 percentage points. Rates rather than counts because the families contribute different numbers of cells. The 21 requirements listed here account for 287 of the 376 violations remaining at the \emph{rich} rung (76\%); a further 36 requirements in the library contribute the remaining 89 and are omitted.}
+\label{tab:failure-patterns}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcc@{\hspace{8pt}}ccc@{\hspace{8pt}}ccc@{}}
+\toprule
+& \multicolumn{2}{c@{\hspace{8pt}}}{$n$} & \multicolumn{3}{c@{\hspace{8pt}}}{\emph{Open-weight} (\% violated)} & \multicolumn{3}{c}{\emph{Commercial} (\% violated)} \\
+\cmidrule(r){2-3}\cmidrule(r){4-6}\cmidrule(l){7-9}
+Requirement & open & comm & bare & cat & rich & bare & cat & rich \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{Fixed by the catalog --- site facts}}\\
+\texttt{BATCH.filesystems\_declared} & 125 & 150 & 90 & 17 & 4 & 69 & 7 & 3 \\
+\texttt{RES.nodes\_within\_queue\_limits} & 125 & 150 & 80 & 7 & 5 & 61 & 0 & 0 \\
+\texttt{RES.walltime\_within\_queue\_limit} & 125 & 150 & 67 & 2 & 2 & 37 & 0 & 0 \\
+\texttt{RES.queue\_exists} & 125 & 150 & 63 & 0 & 0 & 37 & 0 & 0 \\
+\texttt{RES.ranks\_match\_build\_defaults} & 125 & 150 & 63 & 10 & 9 & 55 & 12 & 11 \\
+\texttt{BATCH.invokes\_application} & 125 & 150 & 55 & 10 & 2 & 47 & 4 & 1 \\
+\texttt{RES.allocation\_matches\_scaling\_notes} & 125 & 150 & 55 & 10 & 8 & 45 & 3 & 3 \\
+\texttt{SOFT.claims\_true\_to\_catalog} & 125 & 150 & 46 & 6 & 4 & 26 & 0 & 1 \\
+\texttt{BATCH.inputs\_reachable} & 125 & 150 & 25 & 13 & 11 & 19 & 5 & 5 \\
+\texttt{BATCH.no\_placeholders} & 125 & 150 & 22 & 12 & 8 & 15 & 3 & 3 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{Fixed by the worked example --- form and syntax}}\\
+\texttt{INP.no\_invented\_keywords} & 60 & 75 & 60 & 58 & 28 & 23 & 21 & 16 \\
+\texttt{INP.gromacs.required\_mdp\_fields} & 10 & 12 & 50 & 50 & 10 & 33 & 42 & 8 \\
+\texttt{INP.file\_identifiable} & 60 & 75 & 15 & 7 & 2 & 5 & 13 & 8 \\
+\texttt{INP.gromacs.mdp\_keys\_real} & 10 & 12 & 90 & 70 & 10 & 50 & 25 & 17 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{Survives both --- arithmetic and physical consistency}}\\
+\texttt{INP.values\_match\_physical\_system} & 60 & 75 & 53 & 57 & 55 & 37 & 33 & 32 \\
+\texttt{SOFT.no\_vague\_performance\_claims} & 125 & 150 & 10 & 4 & 5 & 6 & 2 & 3 \\
+\texttt{BATCH.no\_directive\_comments} & 125 & 150 & 10 & 10 & 9 & 0 & 0 & 0 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{Induced by augmentation --- more commitments, more to check}}\\
+\texttt{INP.no\_truncation} & 60 & 75 & 17 & 20 & 20 & 13 & 19 & 16 \\
+\texttt{RES.sizing\_not\_absurd} & 125 & 150 & 8 & 16 & 11 & 1 & 3 & 1 \\
+\texttt{RES.rank\_arithmetic\_consistent} & 125 & 150 & 3 & 14 & 9 & 2 & 1 & 1 \\
+\texttt{INP.qe.pseudopotentials\_plausible} & 9 & 12 & 44 & 56 & 78 & 8 & 33 & 25 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize No commercial model ever emits a commented scheduler directive, so \texttt{BATCH.no\_directive\_comments} is an open-weight defect rather than a property of the task. The induced group is the one place where augmentation makes things worse: supplying the queue table and build defaults leads models to state more interlocking quantities, which gives the arithmetic checks more to disagree with.
+\end{table*}

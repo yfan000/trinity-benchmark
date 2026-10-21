@@ -1,0 +1,28 @@
+\begin{table}[t]
+\centering
+\caption{Gemini 3.1 Flash Lite cost per call on the held-out split, recorded by the answering client on every cell. Tokens are endpoint-reported and include any hidden reasoning. \emph{Latency is not comparable to Table~\ref{tab:latency-by-subtask}}, which was sampled at three concurrent workers; these timings were taken during the answer run (measured at 5 concurrent workers).}
+\label{tab:gemini31flashlite-cost}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Arm} & \textbf{Subtask} & \textbf{$n$} & \textbf{In tok.} & \textbf{Out tok.} & \textbf{Med. lat. (s)} \\
+\midrule
+bare & Software & 25 & 226 & 125 & 7.2 \\
+bare & Input prep. & 13 & 928 & 724 & 18.4 \\
+bare & Resource & 25 & 582 & 569 & 10.4 \\
+bare & Batch job & 25 & 351 & 473 & 8.9 \\
+bare & \textit{all} & 88 & 466 & 439 & 9.4 \\
+\midrule
++catalog & Software & 25 & 860 & 89 & 5.4 \\
++catalog & Input prep. & 13 & 1,133 & 811 & 26.5 \\
++catalog & Resource & 25 & 991 & 784 & 11.1 \\
++catalog & Batch job & 25 & 830 & 335 & 9.5 \\
++catalog & \textit{all} & 88 & 929 & 463 & 9.7 \\
+\midrule
++example & Software & 25 & 859 & 92 & 5.3 \\
++example & Input prep. & 13 & 2,117 & 1,008 & 21.8 \\
++example & Resource & 25 & 990 & 790 & 10.4 \\
++example & Batch job & 25 & 1,214 & 372 & 11.2 \\
++example & \textit{all} & 88 & 1,183 & 505 & 10.4 \\
+\bottomrule
+\end{tabular}
+\end{table}

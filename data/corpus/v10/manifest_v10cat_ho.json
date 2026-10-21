@@ -1,0 +1,57 @@
+{
+ "version": "v10cat_ho",
+ "samples": 88,
+ "expected_per_model": 88,
+ "by_model": {
+  "claudehaiku45": 88,
+  "claudeopus48": 88,
+  "claudeopus5": 87,
+  "claudesonnet5": 86,
+  "gemini31flashlite": 88,
+  "gemini35flash": 88,
+  "gpt56luna": 88,
+  "gpt56sol": 88
+ },
+ "short_by_model": {
+  "claudesonnet5": 2,
+  "claudeopus5": 1
+ },
+ "total_answered": 701,
+ "rows_with_metadata": 701,
+ "rows_without_metadata": 0,
+ "finish_reason": {
+  "stop": 701
+ },
+ "temperature": [
+  null
+ ],
+ "max_tokens_by_model": {
+  "claudehaiku45": [
+   16384
+  ],
+  "claudeopus48": [
+   16384
+  ],
+  "claudeopus5": [
+   16384
+  ],
+  "claudesonnet5": [
+   16384
+  ],
+  "gemini31flashlite": [
+   16384
+  ],
+  "gemini35flash": [
+   16384
+  ],
+  "gpt56luna": [
+   16384
+  ],
+  "gpt56sol": [
+   16384
+  ]
+ },
+ "tokens_in": 778326,
+ "tokens_out": 1006732,
+ "latency_s_total": 14338.4
+}

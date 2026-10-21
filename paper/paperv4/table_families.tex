@@ -1,0 +1,32 @@
+\begin{table}[t]
+\centering
+\caption{Pass rate (\%) by model family across the augmentation ladder and after iterative repair, held-out anchors. Both families answer byte-identical prompts and are graded by the same judge under rubric r34. Best in each column within each family is bold. $^{\dagger}$GPT-5.6 Sol is also the judge for every grading in this paper; it scores 5--6 points above the mean of the other commercial models on every rung, which this data cannot distinguish from self-preference. It is excluded from the family mean and should not be read as the strongest commercial model. Family means therefore cover five models each.}
+\label{tab:families}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lcccc r}
+\toprule
+Model & bare & +catalog & +example & +repair & $n$ \\
+\midrule
+\multicolumn{6}{l}{\emph{Open-weight, facility-served}}\\
+Inkling-BF16 & \textbf{23} & \textbf{83} & \textbf{89} & \textbf{99} & 83 \\
+Nemotron-3-Ultra & 19 & 80 & 84 & 92 & 88 \\
+Gemma-4-31B & 19 & 68 & 78 & 84 & 88 \\
+GPT-OSS-120B & 7 & 65 & 72 & 91 & 88 \\
+Llama-3.1-8B & 8 & 31 & 50 & 74 & 88 \\
+\cmidrule(l){1-6}
+\emph{Family mean} & \emph{15} & \emph{65} & \emph{74} & \emph{88} & 435 \\
+\midrule
+\multicolumn{6}{l}{\emph{Commercial, API}}\\
+GPT-5.6 Sol$^{\dagger}$ & 42 & 86 & 91 & 99 & 88 \\
+Claude Sonnet 5 & \textbf{38} & \textbf{88} & \textbf{91} & 98 & 86 \\
+GPT-5.6 Luna & 32 & 81 & 88 & 97 & 88 \\
+Claude Opus 4.8 & \textbf{38} & 77 & 86 & 98 & 88 \\
+Gemini 3.5 Flash & 28 & 83 & 85 & \textbf{99} & 88 \\
+Claude Haiku 4.5 & 22 & 72 & 82 & 90 & 88 \\
+Gemini 3.1 Flash Lite & 26 & 72 & 82 & 95 & 88 \\
+\cmidrule(l){1-6}
+\emph{Family mean} & \emph{31} & \emph{79} & \emph{86} & \emph{96} & 526 \\
+\bottomrule
+\end{tabular}
+\end{table}

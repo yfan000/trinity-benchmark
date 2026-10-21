@@ -1,0 +1,39 @@
+\begin{table}[t]
+\centering
+\caption{Mean prompt and completion tokens per call, by model and subtask, across the augmentation ladder. Each cell reads prompt\,/\,completion. Prompt tokens are exact and validated against a \texttt{max\_tokens}=1 probe. Augmentation more than doubles the prompt (495 to 1{,}182 tokens on average) while leaving completion length essentially unchanged (2{,}205 to 2{,}312), which is why the ladder barely moves latency. \texttt{+catalog} tokens come from the graded run; \texttt{bare} and \texttt{+example} were re-measured afterwards, and since no sampling temperature was pinned these are fresh draws of the same prompts rather than the graded answers --- adequate for per-call means, not for pairing tokens with a pass or fail. Completion counts are right-censored where the budget ran out (11, 2 and 7 calls respectively), so those means understate slightly.}
+\label{tab:tokens-by-subtask}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lccccr}
+\toprule
+Model & Soft. & Input & Res. & Batch & All \\
+\midrule
+\multicolumn{6}{l}{\emph{Unaugmented prompts}}\\
+Inkling-BF16     & 231/2649 & 894/10425 & 571/7175 & 344/5648 & \textbf{459/5945} \\
+Nemotron-3-Ultra & 240/1198 & 931/5233 & 593/3378 & 361/1829 & \textbf{495/2698} \\
+Gemma-4-31B      & 240/78 & 935/948 & 592/446 & 365/297 & \textbf{496/396} \\
+GPT-OSS-120B     & 283/666 & 949/2741 & 623/1372 & 396/1156 & \textbf{528/1370} \\
+Llama-3.1-8B     & 253/288 & 923/1870 & 593/549 & 365/701 & \textbf{498/759} \\
+\cmidrule(l){1-6}
+All models       & \textbf{249/976} & \textbf{928/3975} & \textbf{595/2584} & \textbf{366/1926} & \textbf{495/2205} \\
+\midrule
+\multicolumn{6}{l}{\emph{Augmented: catalog facts}}\\
+Inkling-BF16     & 822/1062 & 1063/7790 & 953/7362 & 792/7200 & \textbf{884/5559} \\
+Nemotron-3-Ultra & 883/849 & 1129/5061 & 998/4841 & 818/2003 & \textbf{941/3018} \\
+Gemma-4-31B      & 874/61 & 1134/862 & 1003/611 & 840/332 & \textbf{947/431} \\
+GPT-OSS-120B     & 874/429 & 1138/2780 & 1005/1780 & 844/1332 & \textbf{950/1471} \\
+Llama-3.1-8B     & 851/226 & 1112/1209 & 974/756 & 810/352 & \textbf{921/584} \\
+\cmidrule(l){1-6}
+All models       & \textbf{861/525} & \textbf{1119/3277} & \textbf{987/3070} & \textbf{821/2244} & \textbf{929/2177} \\
+\midrule
+\multicolumn{6}{l}{\emph{Augmented: catalog facts + worked example}}\\
+Inkling-BF16     & 822/975 & 1810/8828 & 953/7579 & 1142/6903 & \textbf{1097/5692} \\
+Nemotron-3-Ultra & 883/739 & 2090/7030 & 998/4568 & 1190/2466 & \textbf{1218/3398} \\
+Gemma-4-31B      & 874/60 & 2102/950 & 1003/609 & 1216/390 & \textbf{1226/461} \\
+GPT-OSS-120B     & 874/416 & 1980/3118 & 1005/1774 & 1191/1283 & \textbf{1197/1514} \\
+Llama-3.1-8B     & 851/226 & 1956/1366 & 974/864 & 1154/368 & \textbf{1168/646} \\
+\cmidrule(l){1-6}
+All models       & \textbf{861/483} & \textbf{1995/4060} & \textbf{987/3079} & \textbf{1179/2256} & \textbf{1182/2312} \\
+\bottomrule
+\end{tabular}
+\end{table}

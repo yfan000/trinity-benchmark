@@ -1,0 +1,21 @@
+\begin{table*}[t]
+\centering
+\caption{Claude Opus 4.8 on Trinity, held-out anchors. Pass rate across the augmentation ladder and after iterative repair, with the cost of the \texttt{+example} arm. \emph{Repaired} is the pass rate after up to three critique rounds on the cells that failed a single attempt; \emph{Control} is the same budget spent on a fresh draw with no feedback, which isolates how much of the gain is feedback rather than resampling. Tokens and latency come from the graded calls themselves, not a separate timing run. All 88 cells were answered and graded without error.}
+\label{tab:opus}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lr ccc cc r rrr@{}}
+\toprule
+& & \multicolumn{3}{c}{\emph{Pass rate} (\%)} & \multicolumn{2}{c}{\emph{After retries} (\%)} & & \multicolumn{3}{c}{\emph{Cost}, \texttt{+example}} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(l){9-11}
+Subtask & $n$ & bare & +cat & +ex & Repaired & Control & Recovered & Tok.\,in & Tok.\,out & Med.\,s \\
+\midrule
+Software selection & 25 & 60 & 96 & 100 & \textbf{100} & 100 & --- & 1,427 & 635 & 8.6 \\
+Input preparation & 13 & 46 & 31 & 46 & \textbf{85} & 54 & 5/7 & 2,867 & 1,947 & 23.3 \\
+Resource selection & 25 & 24 & 84 & 92 & \textbf{100} & 92 & 2/2 & 1,456 & 1,964 & 25.0 \\
+Batch job creation & 25 & 24 & 76 & 88 & \textbf{100} & 92 & 3/3 & 1,855 & 664 & 7.0 \\
+\midrule
+\textbf{All} & 88 & 38 & 77 & 86 & \textbf{98} & 89 & 10/12 & 1,770 & 1,215 & 10.6 \\
+\bottomrule
+\end{tabular}
+\end{table*}

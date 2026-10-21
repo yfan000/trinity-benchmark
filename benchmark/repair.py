@@ -90,7 +90,10 @@ def load_cells(arm: str, judge: str, rubric: str, run: int) -> list[dict]:
 
 
 def row(c: dict, condition: str, turn: int, answer: str, g: dict | None,
-        feedback: str, path: str, dt: float, err: str = "") -> dict:
+        feedback: str, path: str, dt: float, err: str = "", meta: dict | None = None) -> dict:
+    # `meta` arrived with the token counters added to ask_messages after the first repair run,
+    # so rows written before that carry no token fields. Absent, not zero -- any cost-to-correct
+    # aggregate must skip them rather than treat them as free.
     return {"model": c["model"], "subtask": c["subtask"], "app": c["app"],
             "system": c["system"], "condition": condition, "turn": turn,
             "answer": answer, "critique": feedback, "critique_path": path,
@@ -101,7 +104,9 @@ def row(c: dict, condition: str, turn: int, answer: str, g: dict | None,
                               if v.get("verdict") == "violated"),
             "requirements": {rid: v.get("verdict")
                              for rid, v in ((g or {}).get("requirements") or {}).items()},
-            "answer_chars": len(answer or ""), "latency_s": round(dt, 1), "error": err}
+            "answer_chars": len(answer or ""), "latency_s": round(dt, 1), "error": err,
+            **{k: (meta or {}).get(k) for k in ("prompt_tokens", "output_tokens",
+                                                "total_tokens", "finish_reason")}}
 
 
 def run_cell(c: dict, condition: str, k: int, judge: str, rubric: str) -> list[dict]:
@@ -123,18 +128,18 @@ def run_cell(c: dict, condition: str, k: int, judge: str, rubric: str) -> list[d
                     {"role": "assistant", "content": answer},
                     {"role": "user", "content": feedback +
                      "\n\nRevise your answer. Output the complete corrected answer, not a diff."}]
-        new, err = ask_messages(c["model"], msgs)
+        new, err, meta = ask_messages(c["model"], msgs)
         if err or not new:
             out.append(row(c, condition, turn, "", None, feedback, path,
-                           time.perf_counter() - t0, err or "empty"))
+                           time.perf_counter() - t0, err or "empty", meta))
             break
         try:
             g = judge_one_skill(sample, new, judge_id=judge, rubric_id=rubric)
         except Exception as e:
             out.append(row(c, condition, turn, new, None, feedback, path,
-                           time.perf_counter() - t0, f"judge: {type(e).__name__}"))
+                           time.perf_counter() - t0, f"judge: {type(e).__name__}", meta))
             break
-        out.append(row(c, condition, turn, new, g, feedback, path, time.perf_counter() - t0))
+        out.append(row(c, condition, turn, new, g, feedback, path, time.perf_counter() - t0, "", meta))
         if passed(g):
             break
         answer, grade = new, g           # the next critique targets the REVISED answer

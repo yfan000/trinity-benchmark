@@ -1,0 +1,108 @@
+\subsection{Augmentation arms}
+\label{sec:arms}
+
+The ablation compares three prompt conditions, each adding one class of supplied material to
+the one below it. Every arm is produced by \emph{deleting} named sections from a single
+generated prompt rather than by regenerating the prompt for each condition. This matters:
+sample generation runs at temperature~1.0, so regenerating per condition would vary wording,
+ordering and emphasis along with the treatment, leaving the two inseparable. Deletion holds
+everything else fixed and keeps the arms paired item-for-item, and a round-trip check asserts
+that reinserting every removed span reproduces the source prompt byte for byte.
+
+Deletion also removes the \emph{references} to deleted material. An instruction reading
+``in exactly the form the supplied site conventions and worked example demonstrate'' is
+dropped when the example is, so that the lower arm presents a coherent task rather than one
+with a dangling pointer. Across the 132 prompts the strip removes 712 spans in all (5.4 per
+prompt), of which 74 are enumerated instruction items; surviving items are renumbered so that
+no removed step is advertised by a gap in the sequence.
+
+\subsubsection{\texttt{bare} --- task and workload only}
+
+The prompt retains the task statement, the workload specification, the output contract, the
+target machine's name and its scheduler family. Everything the facility could supply is
+withheld. Concretely, \texttt{bare} removes the installed-software catalogue from Software
+selection; the required-input-file inventory and the worked deck from Input preparation; the
+machine specification with its queue table, and the application's build defaults, from
+Resource selection; and the module lines, launch-command form, site scheduler conventions and
+worked script from Batch-job creation.
+
+The workload itself is never removed. It is the grading key for the rule that checks whether
+written values contradict the stated physical system, and withholding it would leave the
+unaugmented arm ungradeable rather than merely unaided.
+
+\subsubsection{\texttt{+catalog} --- facility facts restored}
+
+Every block above is restored except the worked examples. This is the condition under which a
+model knows what software is installed, which files it must produce, what the queues permit,
+how the code was built, and which modules to load --- but has never been shown an instance of
+the artefact it must write.
+
+\subsubsection{\texttt{+example} --- a worked artefact added}
+
+A single worked example is restored for the two subtasks that have one: a real input deck
+taken from the application's own test suite for Input preparation, and a complete submission
+script for a different application for Batch-job creation. Both are labelled as illustrating
+required form only, with an explicit instruction not to copy their values.
+
+Software selection and Resource selection have no worked example in any condition. For those
+two subtasks \texttt{+example} and \texttt{+catalog} present the same prompt --- identical
+up to one trailing blank line left by the strip --- so the rung is a null contrast by
+construction. Table~\ref{tab:armcontents} marks these cases.
+
+This is useful rather than merely vacuous: it gives the experiment two built-in negative
+controls, and they are informative. Across the 250 paired cells on those two subtasks the
+\texttt{+example} rung still flips 16 cells to passing and 5 to failing, and on Resource
+selection alone the exact McNemar test returns $p = 0.039$ on a contrast where the prompts do
+not differ. That is a false positive at the conventional threshold, and it calibrates how much
+of the apparent movement elsewhere in Table~\ref{tab:mcnemar} is attributable to sampling and
+judge variance rather than to the treatment. Rungs whose effect is of that magnitude ---
+notably the \texttt{+example} rung on Software selection, and both rungs on Input preparation
+--- should not be read as established, independently of their nominal $p$-values.
+
+\begin{table}[t]
+\centering
+\caption{Material present in each arm, by subtask. Dashes mark components that do not exist
+for that subtask, so the corresponding rung cannot move.}
+\label{tab:armcontents}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Subtask} & \textbf{Component} & \textbf{bare} & \textbf{+cat} & \textbf{+ex} \\
+\midrule
+Software selection & Installed-software list        & --- & \checkmark & \checkmark \\
+                   & Worked example                 & \multicolumn{3}{c}{none exists} \\
+\midrule
+Input preparation  & Required-input inventory       & --- & \checkmark & \checkmark \\
+                   & Format contract, system ctx.   & --- & \checkmark & \checkmark \\
+                   & Worked input deck              & --- & ---        & \checkmark \\
+\midrule
+Resource selection & Machine spec.\ and queue table & --- & \checkmark & \checkmark \\
+                   & Build defaults                 & --- & \checkmark & \checkmark \\
+                   & Worked example                 & \multicolumn{3}{c}{none exists} \\
+\midrule
+Batch-job creation & Module lines, launch form      & --- & \checkmark & \checkmark \\
+                   & Site scheduler conventions     & --- & \checkmark & \checkmark \\
+                   & Worked submission script       & --- & ---        & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{What the ladder does and does not isolate}
+
+The design is a cumulative ladder, not a factorial. The fourth cell --- a worked example
+without facility facts --- is not collected, so the catalogue effect is measured with no
+example present and the example effect with the catalogue present. Their interaction is not
+identified, and no claim is made about it.
+
+One component is deliberately not separated. The per-file format contract and system-context
+block exist only for Input preparation. They are present in \texttt{+catalog} and
+\texttt{+example} and absent from \texttt{bare}, so their contribution is absorbed into the
+catalogue rung. Measuring them separately would rest on thirteen held-out anchors, too few to
+support a component claim at the required effect size, so the catalogue effect for Input
+preparation should be read as ``facility facts and format contract'' rather than facility
+facts alone.
+
+Mean prompt length rises monotonically across the ladder, from 2.1k characters at
+\texttt{bare} through 3.8k at \texttt{+catalog} to 4.6k at \texttt{+example}. Prompt length is
+therefore confounded with content by construction, as it is in any additive ablation; the
+comparison that would separate them --- supplying material of equal length drawn from the
+wrong anchor --- is left to future work.

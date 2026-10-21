@@ -1,0 +1,28 @@
+\begin{table}[t]
+\centering
+\caption{Claude Sonnet 5 cost per call on the held-out split, recorded by the answering client on every cell. Tokens are endpoint-reported and include any hidden reasoning. \emph{Latency is not comparable to Table~\ref{tab:latency-by-subtask}}, which was sampled at three concurrent workers; these timings were taken during the answer run (measured at 5 concurrent workers).}
+\label{tab:sonnet5-cost}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Arm} & \textbf{Subtask} & \textbf{$n$} & \textbf{In tok.} & \textbf{Out tok.} & \textbf{Med. lat. (s)} \\
+\midrule
+bare & Software & 25 & 356 & 516 & 5.7 \\
+bare & Input prep. & 12 & 1,402 & 8,707 & 74.5 \\
+bare & Resource & 25 & 870 & 4,600 & 44.8 \\
+bare & Batch job & 25 & 529 & 1,659 & 13.2 \\
+bare & \textit{all} & 87 & 698 & 3,148 & 17.9 \\
+\midrule
++catalog & Software & 25 & 1,427 & 460 & 4.8 \\
++catalog & Input prep. & 11 & 1,664 & 6,292 & 54.2 \\
++catalog & Resource & 25 & 1,456 & 5,545 & 44.9 \\
++catalog & Batch job & 25 & 1,250 & 913 & 5.3 \\
++catalog & \textit{all} & 86 & 1,414 & 2,816 & 10.4 \\
+\midrule
++example & Software & 25 & 1,427 & 442 & 4.8 \\
++example & Input prep. & 11 & 2,749 & 6,666 & 51.2 \\
++example & Resource & 25 & 1,456 & 5,070 & 46.7 \\
++example & Batch job & 25 & 1,855 & 1,333 & 7.6 \\
++example & \textit{all} & 86 & 1,729 & 2,842 & 9.6 \\
+\bottomrule
+\end{tabular}
+\end{table}

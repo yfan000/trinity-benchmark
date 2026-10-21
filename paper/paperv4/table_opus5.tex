@@ -1,0 +1,21 @@
+\begin{table*}[t]
+\centering
+\caption{Claude Opus 5 on Trinity, held-out anchors, graded by GPT-5.6 Sol under rubric r34. Pass rate across the augmentation ladder and after iterative repair, with the cost of the \texttt{+example} arm. \emph{Repaired} applies up to three critique rounds to the cells that failed a single attempt; \emph{Control} spends the same budget on a fresh draw with no feedback, which separates feedback from resampling. Tokens and latency come from the graded calls themselves. Cells are paired across arms. \textbf{Five cells are a lower bound:} four exhausted the 16{,}384-token non-streaming budget and are graded on cut-off text, and one returned nothing at all for the same reason and is excluded from $n$; all five are input preparation on \texttt{nekrs@aurora}, \texttt{qmcpack@sirius} and \texttt{qmcpack@sophia}. The endpoint reports a truncated response as a normal stop, so these are detectable only by comparing tokens against the cap. Every capped cell fails, so the true figures are at or above those shown; a streaming re-collection is in progress.}
+\label{tab:opus5}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lr ccc cc r rrr@{}}
+\toprule
+& & \multicolumn{3}{c}{\emph{Pass rate} (\%)} & \multicolumn{2}{c}{\emph{After retries} (\%)} & & \multicolumn{3}{c}{\emph{Cost}, \texttt{+example}} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(l){9-11}
+Subtask & $n$ & bare & +cat & +ex & Repaired & Control & Recovered & Tok.\,in & Tok.\,out & Med.\,s \\
+\midrule
+Software selection & 25 & 52 & 88 & 96 & \textbf{100} & 100 & 1/1 & 1,427 & 1,108 & 16.0 \\
+Input preparation & 12 & 50 & 92 & 83 & \textbf{100} & 100 & 2/2 & 2,812 & 6,006 & 51.3 \\
+Resource selection & 25 & 32 & 88 & 80 & \textbf{96} & 88 & 4/5 & 1,456 & 4,480 & 54.6 \\
+Batch job creation & 25 & 44 & 92 & 96 & \textbf{100} & 100 & 1/1 & 1,855 & 1,309 & 12.9 \\
+\midrule
+\textbf{All} & 87 & 44 & 90 & 90 & \textbf{99} & 97 & 8/9 & 1,749 & 2,810 & 20.9 \\
+\bottomrule
+\end{tabular}
+\end{table*}

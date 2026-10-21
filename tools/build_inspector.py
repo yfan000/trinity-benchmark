@@ -21,6 +21,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Default to the arms the published ladder used. Overridable, because the held-out
+# single-model runs live under their own `_ho` tags (samples_v10bare_ho.jsonl and friends)
+# and the pairing this page exists to show is identical for them.
 ARMS = ("bare", "rich")
 
 
@@ -34,13 +37,13 @@ def load(p: Path) -> list[dict]:
     return [json.loads(l) for l in p.open() if l.strip()]
 
 
-def build(corpus: str, judge: str, rubric: str, run: int) -> dict:
+def build(corpus: str, judge: str, rubric: str, run: int, arms=ARMS) -> dict:
     trin = ROOT / "data" / "corpus" / corpus
     prompts: dict[str, str] = {}
     refs: dict[str, str] = {}
     cells: list[dict] = []
 
-    for arm in ARMS:
+    for arm in arms:
         for s in load(trin / f"samples_{corpus}{arm}.jsonl"):
             prompts[f"{arm}|{key(s)}"] = s["prompt"]
             refs[f"{arm}|{key(s)}"] = s.get("reference") or ""
@@ -306,10 +309,12 @@ def main() -> int:
     ap.add_argument("--judge", default="gpt56sol")
     ap.add_argument("--rubric", default="r33")
     ap.add_argument("--run", type=int, default=1)
+    ap.add_argument("--arms", default=",".join(ARMS),
+                    help="comma-separated arm tags, e.g. bare_ho,cat_ho,rich_ho")
     ap.add_argument("--out", default="docs/v10_inspector.html")
     a = ap.parse_args()
 
-    data = build(a.corpus, a.judge, a.rubric, a.run)
+    data = build(a.corpus, a.judge, a.rubric, a.run, tuple(a.arms.split(",")))
     # `</script>` inside any string would close the data block early and silently truncate
     # every cell after it.
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")

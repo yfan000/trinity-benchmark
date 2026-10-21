@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{Gemini 3.1 Flash Lite on the held-out split (25 anchors, 88 prompts per arm). A pass requires no fatal violation and all three dimensions $\geq 2$; judge gpt56sol, rubric r34. Tokens are endpoint-reported means per call and include any hidden reasoning. Latency was recorded during the answer run at 5 concurrent workers and is \emph{not} comparable to the sampled latency table. Solve@$k$ is cumulative over all cells; \emph{no resample control was run}, so the gain above Solve@1 cannot be separated from the variance of drawing again.}
+\label{tab:gemini31flashlite}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Arm} & \textbf{Passed} & \textbf{Rate} & \textbf{In tok.} & \textbf{Out tok.} & \textbf{Lat. (s)} \\
+\midrule
+bare & 23/88 & 26\% & 466 & 439 & 9.4 \\
++catalog & 63/88 & 72\% & 929 & 463 & 9.7 \\
++example & 72/88 & 82\% & 1,183 & 505 & 10.4 \\
+\midrule
+\multicolumn{6}{l}{\emph{\texttt{rich} arm, 3 critique-driven retries}} \\
+\quad Solve@1 \textit{(one-shot)} & 72/88 & 82\% & & & \\
+\quad Solve@2 & 78/88 & 89\% & & & \\
+\quad Solve@3 & 80/88 & 91\% & & & \\
+\quad Solve@4 \textit{(final)} & 84/88 & 95\% & & & \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,74 @@
+\begin{table}[t]
+\centering
+\caption{Pass rate by subtask across the augmentation ladder. A cell passes when no fatal requirement fires and correctness, completeness and usability all reach~2. Held-out anchors only ($n$ cells per arm; denominators differ where a model returned no answer).}
+\label{tab:ladder}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Subtask} & \textbf{bare} & \textbf{+catalog} & \textbf{+example} & $\Delta_{\text{cat}}$ & $\Delta_{\text{ex}}$ \\
+\midrule
+Software selection & 35\% & 92\% & 94\% & +57 & +2 \\
+Input preparation & 14\% & 25\% & 30\% & +11 & +5 \\
+Resource selection & 10\% & 70\% & 76\% & +60 & +6 \\
+Batch-job creation & 2\% & 54\% & 74\% & +52 & +21 \\
+\midrule
+\textbf{All} & 15\% & 65\% & 74\% & +50 & +9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Paired comparison of adjacent ladder rungs, exact McNemar test on held-out anchors. \emph{Gained} and \emph{lost} count cells whose pass/fail status changes in each direction; the test needs at least six one-directional flips to reach $p<0.05$.}
+\label{tab:mcnemar}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Comparison} & \textbf{Subtask} & \textbf{$n$} & \textbf{Gained} & \textbf{Lost} & \textbf{$p$} \\
+\midrule
+\textbf{Catalog facts} & \emph{All} & 436 & 222 & 5 & $\mathbf{5\times 10^{-59}}$ \\
+ & Software selection & 125 & 74 & 3 & $\mathbf{1\times 10^{-18}}$ \\
+ & Input preparation & 61 & 8 & 2 & 0.109 \\
+ & Resource selection & 125 & 75 & 0 & $\mathbf{5\times 10^{-23}}$ \\
+ & Batch-job creation & 125 & 65 & 0 & $\mathbf{5\times 10^{-20}}$ \\
+\midrule
+\textbf{Worked example} & \emph{All} & 435 & 57 & 16 & $\mathbf{2\times 10^{-6}}$ \\
+ & Software selection & 125 & 6 & 3 & 0.508 \\
+ & Input preparation & 60 & 7 & 3 & 0.344 \\
+ & Resource selection & 125 & 10 & 2 & 0.039 \\
+ & Batch-job creation & 125 & 34 & 8 & $\mathbf{7\times 10^{-5}}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Pass rate per model across the ladder, held-out anchors. Every model gains substantially from catalog facts; the worked example adds comparatively little.}
+\label{tab:models}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Model} & \textbf{bare} & \textbf{+catalog} & \textbf{+example} & $\Delta_{\text{total}}$ \\
+\midrule
+Gemma-4-31B & 19\% & 68\% & 78\% & +59 \\
+GPT-OSS-120B & 7\% & 65\% & 72\% & +65 \\
+Inkling-BF16 & 23\% & 83\% & 89\% & +66 \\
+Llama-3.1-8B & 8\% & 31\% & 50\% & +42 \\
+Nemotron-3-Ultra & 19\% & 80\% & 84\% & +65 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Systems measurements on the \texttt{+catalog} arm, the only arm collected with per-call instrumentation. Tokens per solved item divide total tokens over \emph{all} attempts by the number solved, so a model that answers cheaply but rarely correctly is not flattered. Output tokens for reasoning models exclude any chain-of-thought not returned in the answer.}
+\label{tab:cost}
+\begin{tabular}{lrrrrrr}
+\toprule
+\textbf{Model} & \textbf{Tok.\ in} & \textbf{Tok.\ out} & \textbf{Med.\ s} & \textbf{p95 s} & \textbf{Solved} & \textbf{Tok./solve} \\
+\midrule
+Gemma-4-31B & 947 & 430 & 5 & 12 & 89/132 & 2,043 \\
+GPT-OSS-120B & 949 & 1,471 & 10 & 28 & 87/132 & 3,672 \\
+Inkling-BF16 & 883 & 5,559 & 72 & 359 & 104/125 & 7,744 \\
+Llama-3.1-8B & 920 & 583 & 4 & 32 & 40/132 & 4,964 \\
+Nemotron-3-Ultra & 941 & 3,018 & 5 & 23 & 100/132 & 5,226 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{GPT-5.6 Luna on the \texttt{rich} arm, held out: cumulative Solve@$k$ over 88 cells with up to 3 critique-driven retries. Solve@1 is the one-shot pass rate. The denominator is every held-out cell at every $k$. \emph{No resample control was run}, so the gain above Solve@1 cannot be separated from the variance of drawing again. Critique provenance: 23 \texttt{critique}.}
+\label{tab:luna-solve}
+\begin{tabular}{lrrl}
+\toprule
+& \textbf{Cells} & \textbf{Rate} & \\
+\midrule
+Solve@1 & 77/88 & 88\% &  \\
+Solve@2 & 80/88 & 91\% &  \\
+Solve@3 & 84/88 & 95\% &  \\
+Solve@4 & 85/88 & 97\% & \textit{final} \\
+\bottomrule
+\end{tabular}
+\end{table}

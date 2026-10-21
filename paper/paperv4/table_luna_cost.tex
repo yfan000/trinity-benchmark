@@ -1,0 +1,28 @@
+\begin{table}[t]
+\centering
+\caption{GPT-5.6 Luna cost per call on the held-out split, recorded by the answering client on every cell. Tokens are endpoint-reported and include any hidden reasoning. \emph{Latency is not comparable to Table~\ref{tab:latency-by-subtask}}, which was sampled at three concurrent workers; these timings were taken during the answer run (measured at 5 concurrent workers).}
+\label{tab:luna-cost}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Arm} & \textbf{Subtask} & \textbf{$n$} & \textbf{In tok.} & \textbf{Out tok.} & \textbf{Med. lat. (s)} \\
+\midrule
+bare & Software & 25 & 220 & 699 & 5.4 \\
+bare & Input prep. & 13 & 893 & 2,621 & 20.7 \\
+bare & Resource & 25 & 564 & 2,354 & 16.5 \\
+bare & Batch job & 25 & 333 & 1,657 & 11.2 \\
+bare & \textit{all} & 88 & 449 & 1,725 & 11.9 \\
+\midrule
++catalog & Software & 25 & 811 & 245 & 2.2 \\
++catalog & Input prep. & 13 & 1,090 & 2,849 & 18.4 \\
++catalog & Resource & 25 & 943 & 1,959 & 13.8 \\
++catalog & Batch job & 25 & 785 & 1,500 & 8.5 \\
++catalog & \textit{all} & 88 & 882 & 1,473 & 10.1 \\
+\midrule
++example & Software & 25 & 811 & 263 & 2.6 \\
++example & Input prep. & 13 & 1,945 & 2,505 & 15.6 \\
++example & Resource & 25 & 943 & 1,999 & 12.8 \\
++example & Batch job & 25 & 1,141 & 1,169 & 5.9 \\
++example & \textit{all} & 88 & 1,110 & 1,345 & 8.3 \\
+\bottomrule
+\end{tabular}
+\end{table}

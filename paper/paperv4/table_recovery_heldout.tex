@@ -1,0 +1,21 @@
+\begin{table}[t]
+\centering
+\caption{Conditional recovery under iterative critique-and-repair, held-out anchors. The denominator is the set of cells that \emph{failed} at one shot on the \texttt{+example} arm, so these are recovery rates among failures, not pass rates. \textsc{solve@}$n$ is cumulative over repair rounds. \textsc{ctrl@3} is the resample control: the same three rounds with a fresh draw and no feedback. \textsc{gain} is the difference, and is the part attributable to feedback rather than to redrawing. Failing cells that were never attempted count as unrecovered, so every figure is a lower bound.}
+\label{tab:recovery}
+\begin{tabular}{lrrrrrrr}
+\toprule
+\textbf{Model} & \textbf{Failing} & \textbf{Solve@1} & \textbf{Solve@2} & \textbf{Solve@3} & \textbf{Recovery} & \textbf{Ctrl@3} & \textbf{Gain} \\
+\midrule
+Gemma-4-31B & 19 & 2 (11\%) & 4 (21\%) & 5 (26\%) & 26\% & 5\% & +21\,pp \\
+GPT-OSS-120B & 25 & 12 (48\%) & 17 (68\%) & 17 (68\%) & 68\% & 36\% & +32\,pp \\
+Inkling-BF16 & 9 & 7 (78\%) & 7 (78\%) & 8 (89\%) & 89\% & ---$^{\dagger}$ & ---$^{\dagger}$ \\
+Llama-3.1-8B & 44 & 15 (34\%) & 18 (41\%) & 21 (48\%) & 48\% & 36\% & +11\,pp \\
+Nemotron-3-Ultra & 14 & 5 (36\%) & 7 (50\%) & 7 (50\%) & 50\% & 50\% & +0\,pp \\
+\midrule
+\textbf{All} & 111 & 41 (37\%) & 53 (48\%) & 58 (52\%) & 52\% & 30\% & +23\,pp \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize $^{\dagger}$no resample control was run for this model, so its gain cannot be separated from redrawing.
+\end{table}

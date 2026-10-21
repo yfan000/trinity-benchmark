@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{GPT-5.6 Luna on the held-out split (25 anchors, 88 prompts per arm). A pass requires no fatal violation and all three dimensions $\geq 2$; judge gpt56sol, rubric r34. Tokens are endpoint-reported means per call and include any hidden reasoning. Latency was recorded during the answer run at 5 concurrent workers and is \emph{not} comparable to the sampled latency table. Solve@$k$ is cumulative over all cells; \emph{no resample control was run}, so the gain above Solve@1 cannot be separated from the variance of drawing again.}
+\label{tab:luna}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Arm} & \textbf{Passed} & \textbf{Rate} & \textbf{In tok.} & \textbf{Out tok.} & \textbf{Lat. (s)} \\
+\midrule
+bare & 28/88 & 32\% & 449 & 1,725 & 11.9 \\
++catalog & 71/88 & 81\% & 882 & 1,473 & 10.1 \\
++example & 77/88 & 88\% & 1,110 & 1,345 & 8.3 \\
+\midrule
+\multicolumn{6}{l}{\emph{\texttt{rich} arm, 3 critique-driven retries}} \\
+\quad Solve@1 \textit{(one-shot)} & 77/88 & 88\% & & & \\
+\quad Solve@2 & 80/88 & 91\% & & & \\
+\quad Solve@3 & 84/88 & 95\% & & & \\
+\quad Solve@4 \textit{(final)} & 85/88 & 97\% & & & \\
+\bottomrule
+\end{tabular}
+\end{table}

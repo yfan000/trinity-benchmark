@@ -72,14 +72,28 @@ MINERVA_MODELS = [
 # IDs are Argo's own "internal_id" strings (verified via GET /v1/models), not display names.
 ARGO_MODELS = [
     "claudesonnet5",
+    # Claude Opus 5 and 4.8. 4.8 was run first only because it was the sole Opus in this
+    # list; probing Argo afterwards found claudeopus5 on the roster (claudeopus55,
+    # claudesonnet55 and claudefable51 all return "Invalid model"). Sonnet 5 is a
+    # current-generation model, so Opus 5 is its peer and 4.8 is a generation behind --
+    # keep both, and do not compare 4.8 against Sonnet 5 as a family claim.
+    "claudeopus5",
     "claudeopus48",
     "claudehaiku45",
     "gpt56terra",
+    # The other two GPT-5.6 variants. Live on the roster (GET /v1/models: "GPT-5.6 Sol",
+    # "GPT-5.6 Luna"); gpt56sol is also the grading judge, so answers from it are self-graded
+    # and must be reported as such.
+    "gpt56sol",
+    "gpt56luna",
     "gpt5",
     "gpt41nano",
     "gpto3",
     "gemini25pro",
     "gemini35flash",
+    # The rest of the Gemini roster, for a weak-to-strong ladder within one family.
+    "gemini25flash",
+    "gemini31flashlite",
 ]
 
 # Models currently confirmed working on Sophia (503s excluded at runtime)
@@ -129,12 +143,29 @@ REASONING_MODELS = {
     # gpt41nano answered normally with no empty responses — consistent with "thinking"/
     # reasoning mode being on by default for the flagship tier and off for the cheap tier.
     "claudesonnet5",
+    # Opus 5 runs adaptive thinking by default and it cannot be disabled, so it needs the
+    # reasoning budget: measured 27 completion tokens for "Reply with exactly: OK" against
+    # Opus 4.8's 4 on the identical request.
+    "claudeopus5",
     "claudeopus48",
     "gpt5",
     "gpto3",
     "gpt56terra",
+    # Classified with their sibling rather than from a probe: at max_tokens=16 all three
+    # GPT-5.6 variants answered "2+2" correctly, including gpt56terra, which this list
+    # already calls a reasoning model -- so that probe does not discriminate at this size.
+    # Treating them like terra is both consistent and the safe direction, since the failure
+    # being avoided is an empty generation from an exhausted budget.
+    "gpt56sol",
+    "gpt56luna",
     "gemini25pro",
     "gemini35flash",
+    # Classified with their family rather than from a probe. The 2+2-at-max_tokens=16 test
+    # does not discriminate at this tier (gpt56terra passes it and is still a reasoning
+    # model), and the failure being avoided -- an exhausted budget emitting nothing, which
+    # cost claudesonnet5 five cells -- only ever argues for the larger budget.
+    "gemini25flash",
+    "gemini31flashlite",
     # Minerva models — both emit a visible chain-of-thought preamble before the final
     # answer (confirmed live: inkling-bf16 got cut off mid-reasoning at max_tokens=32
     # with an empty final `text`; nemotron-3-ultra answered correctly at 32 but also

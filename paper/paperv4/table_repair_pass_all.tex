@@ -1,0 +1,32 @@
+\begin{table}[t]
+\centering
+\caption{Pass rate (\%) before and after iterative critique-and-repair, by model and subtask (all anchors). The denominator is every cell on the \texttt{+example} arm, not only the ones that failed, so both blocks are comparable to Table~\ref{tab:pass-by-model}. Repair runs up to three critique rounds and is attempted only on cells that failed the single attempt; 166 of 177 such cells were attempted, and the rest count as still failing, so the lower block is a lower bound. A resample control at the same budget --- a fresh draw with no feedback --- reaches 80\% pooled, so roughly half the improvement is redrawing rather than responding to criticism. Inkling-BF16 has no resample control and is excluded from that pooled figure's interpretation.}
+\label{tab:repair-pass}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccr}
+\toprule
+Model & Soft. & Input & Res. & Batch & All \\
+\midrule
+\emph{Cells per model} & 36 & 24/18 & 36 & 36 & 132/126 \\
+\midrule
+\multicolumn{6}{l}{\emph{Single attempt (\texttt{+example} arm)}}\\
+Inkling-BF16     & 100 & 56 & 89 & 89 & \textbf{87} \\
+Nemotron-3-Ultra & 100 & 50 & 89 & 83 & \textbf{83} \\
+GPT-OSS-120B     & 94 & 29 & 94 & 47 & \textbf{70} \\
+Gemma-4-31B      & 97 & 33 & 86 & 83 & \textbf{79} \\
+Llama-3.1-8B     & 81 & 8 & 19 & 64 & \textbf{46} \\
+\cmidrule(l){1-6}
+All models       & \textbf{94} & \textbf{34} & \textbf{76} & \textbf{73} & \textbf{73} \\
+\midrule
+\multicolumn{6}{l}{\emph{After iterative repair ($k=3$ critique rounds)}}\\
+Inkling-BF16     & 100 & 94 & 100 & 97 & \textbf{98} \\
+Nemotron-3-Ultra & 100 & 67 & 94 & 100 & \textbf{92} \\
+GPT-OSS-120B     & 97 & 54 & 100 & 94 & \textbf{89} \\
+Gemma-4-31B      & 97 & 46 & 92 & 94 & \textbf{86} \\
+Llama-3.1-8B     & 94 & 12 & 67 & 86 & \textbf{70} \\
+\cmidrule(l){1-6}
+All models       & \textbf{98} & \textbf{53} & \textbf{91} & \textbf{94} & \textbf{87} \\
+\bottomrule
+\end{tabular}
+\end{table}

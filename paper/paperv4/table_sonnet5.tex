@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{Claude Sonnet 5 on the held-out split (25 anchors, 88 prompts per arm). A pass requires no fatal violation and all three dimensions $\geq 2$; judge gpt56sol, rubric r34. Tokens are endpoint-reported means per call and include any hidden reasoning. Latency was recorded during the answer run at 5 concurrent workers and is \emph{not} comparable to the sampled latency table. Solve@$k$ is cumulative over all cells; \emph{no resample control was run}, so the gain above Solve@1 cannot be separated from the variance of drawing again. \emph{Coverage:} 5 of 264 cells returned no text after three attempts and are counted as missing, not as failures, so the denominators below are short of 88; 3 further cells reached the token ceiling mid-answer and were graded as complete.}
+\label{tab:sonnet5}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Arm} & \textbf{Passed} & \textbf{Rate} & \textbf{In tok.} & \textbf{Out tok.} & \textbf{Lat. (s)} \\
+\midrule
+bare & 33/87 & 38\% & 698 & 3,148 & 17.9 \\
++catalog & 76/86 & 88\% & 1,414 & 2,816 & 10.4 \\
++example & 78/86 & 91\% & 1,729 & 2,842 & 9.6 \\
+\midrule
+\multicolumn{6}{l}{\emph{\texttt{rich} arm, 3 critique-driven retries}} \\
+\quad Solve@1 \textit{(one-shot)} & 78/86 & 91\% & & & \\
+\quad Solve@2 & 84/86 & 98\% & & & \\
+\quad Solve@3 & 84/86 & 98\% & & & \\
+\quad Solve@4 \textit{(final)} & 84/86 & 98\% & & & \\
+\bottomrule
+\end{tabular}
+\end{table}

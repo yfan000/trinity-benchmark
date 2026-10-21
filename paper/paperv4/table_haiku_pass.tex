@@ -1,0 +1,14 @@
+\begin{table}[t]
+\centering
+\caption{Claude Haiku 4.5 on the held-out split: cells passed per augmentation arm and subtask, out of 88 prompts. A pass requires no fatal violation and all three dimensions $\geq 2$. Judge gpt56sol, rubric r34. \emph{Coverage:} 1 further cells reached the token ceiling mid-answer and were graded as complete.}
+\label{tab:haiku-pass}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Arm} & \textbf{Software} & \textbf{Input prep.} & \textbf{Resource} & \textbf{Batch job} & \textbf{Overall} \\
+\midrule
+bare & 13/25 & 2/13 & 3/25 & 1/25 & \textbf{19/88} (22\%) \\
++catalog & 22/25 & 1/13 & 21/25 & 19/25 & \textbf{63/88} (72\%) \\
++example & 25/25 & 3/13 & 22/25 & 22/25 & \textbf{72/88} (82\%) \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,41 @@
+\begin{table}[t]
+\centering
+\caption{Pass rate (\%), by model and subtask, across the augmentation ladder (held-out anchors). A pass requires no fatal requirement and correctness, completeness and usability all at least 2. Cells are paired across the three arms: a prompt counts only where all three arms produced an answer, so each block has the same denominator and the rungs are directly comparable. Per-subtask cell counts are given in the header row; Inkling-BF16 has fewer input-preparation cells because it returned no answer on some of those prompts. Models are ordered by their top-rung total.}
+\label{tab:pass-by-model}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccr}
+\toprule
+Model & Soft. & Input & Res. & Batch & All \\
+\midrule
+\emph{Cells per model} & 25 & 13/8 & 25 & 25 & 88/83 \\
+\midrule
+\multicolumn{6}{l}{\emph{Unaugmented prompts}}\\
+Inkling-BF16     & 44 & 50 & 16 & 4 & \textbf{24} \\
+Nemotron-3-Ultra & 40 & 15 & 16 & 4 & \textbf{19} \\
+Gemma-4-31B      & 48 & 15 & 12 & 0 & \textbf{19} \\
+GPT-OSS-120B     & 16 & 8 & 4 & 0 & \textbf{7} \\
+Llama-3.1-8B     & 28 & 0 & 0 & 0 & \textbf{8} \\
+\cmidrule(l){1-6}
+All models       & \textbf{35} & \textbf{15} & \textbf{10} & \textbf{2} & \textbf{15} \\
+\midrule
+\multicolumn{6}{l}{\emph{Augmented: catalog facts}}\\
+Inkling-BF16     & 96 & 50 & 80 & 84 & \textbf{83} \\
+Nemotron-3-Ultra & 100 & 46 & 84 & 72 & \textbf{80} \\
+Gemma-4-31B      & 100 & 15 & 84 & 48 & \textbf{68} \\
+GPT-OSS-120B     & 88 & 15 & 92 & 40 & \textbf{65} \\
+Llama-3.1-8B     & 76 & 0 & 8 & 24 & \textbf{31} \\
+\cmidrule(l){1-6}
+All models       & \textbf{92} & \textbf{23} & \textbf{70} & \textbf{54} & \textbf{65} \\
+\midrule
+\multicolumn{6}{l}{\emph{Augmented: catalog facts + worked example}}\\
+Inkling-BF16     & 100 & 50 & 88 & 92 & \textbf{89} \\
+Nemotron-3-Ultra & 100 & 46 & 88 & 84 & \textbf{84} \\
+Gemma-4-31B      & 96 & 31 & 84 & 80 & \textbf{78} \\
+GPT-OSS-120B     & 96 & 23 & 96 & 48 & \textbf{72} \\
+Llama-3.1-8B     & 80 & 8 & 24 & 68 & \textbf{50} \\
+\cmidrule(l){1-6}
+All models       & \textbf{94} & \textbf{30} & \textbf{76} & \textbf{74} & \textbf{74} \\
+\bottomrule
+\end{tabular}
+\end{table}

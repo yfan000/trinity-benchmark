@@ -16,3 +16,9 @@ paper/*/main.pdf
 *.fdb_latexmk
 *.fls
 paper/*/*.pdf
+
+# Scratch: probe scripts, timestamped data backups, one-off diagnostics.
+# Never source — the reproducible path is tools/ + data/.
+tmp/
+smoke/
+paper/*/tmp/

@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering
+\caption{Pass rate per model and subtask on the \texttt{+example} arm before and after
+iterative critique-and-repair, held-out anchors. Each cell reads
+Solve@1~$\rightarrow$~Solve@4 with $k=3$ revision rounds under the same judge and rubric.
+Repair is attempted only on cells that fail at Solve@1, so no cell can regress. 104 of the
+111 failing cells were attempted; the 7 not attempted count as unrepaired, which makes every
+Solve@4 figure a lower bound. The resample control (same budget, fresh draw, no feedback)
+reaches 82\% pooled, so roughly half of the 14-point critique gain is redraw rather than
+feedback.}
+\label{tab:repair}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{Software} & \textbf{Input prep.} & \textbf{Resource} & \textbf{Batch} & \textbf{All} \\
+\midrule
+Gemma-4-31B & 96\,$\rightarrow$\,96 & 31\,$\rightarrow$\,38 & 84\,$\rightarrow$\,88 & 80\,$\rightarrow$\,92 & \textbf{78\,$\rightarrow$\,84} \\
+GPT-OSS-120B & 96\,$\rightarrow$\,96 & 23\,$\rightarrow$\,54 & 96\,$\rightarrow$\,100 & 48\,$\rightarrow$\,96 & \textbf{72\,$\rightarrow$\,91} \\
+Inkling-BF16 & 100\,$\rightarrow$\,100 & 50\,$\rightarrow$\,100 & 88\,$\rightarrow$\,100 & 92\,$\rightarrow$\,96 & \textbf{89\,$\rightarrow$\,99} \\
+Llama-3.1-8B & 80\,$\rightarrow$\,96 & 8\,$\rightarrow$\,15 & 24\,$\rightarrow$\,72 & 68\,$\rightarrow$\,84 & \textbf{50\,$\rightarrow$\,74} \\
+Nemotron-3-Ultra & 100\,$\rightarrow$\,100 & 46\,$\rightarrow$\,62 & 88\,$\rightarrow$\,92 & 84\,$\rightarrow$\,100 & \textbf{84\,$\rightarrow$\,92} \\
+\midrule
+\textbf{All} & \textbf{94\,$\rightarrow$\,98} & \textbf{30\,$\rightarrow$\,50} & \textbf{76\,$\rightarrow$\,90} & \textbf{74\,$\rightarrow$\,94} & \textbf{74\,$\rightarrow$\,88} \\
+\bottomrule
+\end{tabular}
+\end{table}

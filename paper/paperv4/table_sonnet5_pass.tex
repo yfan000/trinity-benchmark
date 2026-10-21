@@ -1,0 +1,14 @@
+\begin{table}[t]
+\centering
+\caption{Claude Sonnet 5 on the held-out split: cells passed per augmentation arm and subtask, out of 88 prompts. A pass requires no fatal violation and all three dimensions $\geq 2$. Judge gpt56sol, rubric r34. \emph{Coverage:} 5 of 264 cells returned no text after three attempts and are counted as missing, not as failures, so the denominators below are short of 88; 3 further cells reached the token ceiling mid-answer and were graded as complete.}
+\label{tab:sonnet5-pass}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Arm} & \textbf{Software} & \textbf{Input prep.} & \textbf{Resource} & \textbf{Batch job} & \textbf{Overall} \\
+\midrule
+bare & 17/25 & 5/12 & 8/25 & 3/25 & \textbf{33/87} (38\%) \\
++catalog & 25/25 & 7/11 & 22/25 & 22/25 & \textbf{76/86} (88\%) \\
++example & 24/25 & 10/11 & 21/25 & 23/25 & \textbf{78/86} (91\%) \\
+\bottomrule
+\end{tabular}
+\end{table}

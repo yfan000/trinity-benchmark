@@ -1,0 +1,28 @@
+\begin{table}[t]
+\centering
+\caption{GPT-5.6 Sol cost per call on the held-out split, recorded by the answering client on every cell. Tokens are endpoint-reported and include any hidden reasoning. \emph{Latency is not comparable to Table~\ref{tab:latency-by-subtask}}, which was sampled at three concurrent workers; these timings were taken during the answer run (measured at 5 concurrent workers).}
+\label{tab:sol-cost}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Arm} & \textbf{Subtask} & \textbf{$n$} & \textbf{In tok.} & \textbf{Out tok.} & \textbf{Med. lat. (s)} \\
+\midrule
+bare & Software & 25 & 220 & 885 & 11.3 \\
+bare & Input prep. & 13 & 893 & 3,090 & 36.4 \\
+bare & Resource & 25 & 564 & 2,825 & 35.1 \\
+bare & Batch job & 25 & 333 & 2,038 & 23.7 \\
+bare & \textit{all} & 88 & 449 & 2,089 & 24.3 \\
+\midrule
++catalog & Software & 25 & 811 & 110 & 1.7 \\
++catalog & Input prep. & 13 & 1,090 & 2,950 & 33.3 \\
++catalog & Resource & 25 & 943 & 1,962 & 20.3 \\
++catalog & Batch job & 25 & 785 & 1,504 & 16.8 \\
++catalog & \textit{all} & 88 & 882 & 1,452 & 16.8 \\
+\midrule
++example & Software & 25 & 811 & 111 & 1.8 \\
++example & Input prep. & 13 & 1,945 & 3,165 & 32.7 \\
++example & Resource & 25 & 943 & 1,910 & 20.7 \\
++example & Batch job & 25 & 1,141 & 1,172 & 10.6 \\
++example & \textit{all} & 88 & 1,110 & 1,375 & 14.6 \\
+\bottomrule
+\end{tabular}
+\end{table}

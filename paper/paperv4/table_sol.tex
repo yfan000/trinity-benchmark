@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{GPT-5.6 Sol on the held-out split (25 anchors, 88 prompts per arm). A pass requires no fatal violation and all three dimensions $\geq 2$; judge gpt56sol, rubric r34. Tokens are endpoint-reported means per call and include any hidden reasoning. Latency was recorded during the answer run at 5 concurrent workers and is \emph{not} comparable to the sampled latency table. Solve@$k$ is cumulative over all cells; \emph{no resample control was run}, so the gain above Solve@1 cannot be separated from the variance of drawing again. \emph{Self-graded:} this model is also the judge, so its answers were scored by itself. Every other model in the study is graded by the same judge, which keeps the rates comparable, but this row carries a self-preference risk the others do not and should be read as an upper bound.}
+\label{tab:sol}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Arm} & \textbf{Passed} & \textbf{Rate} & \textbf{In tok.} & \textbf{Out tok.} & \textbf{Lat. (s)} \\
+\midrule
+bare & 37/88 & 42\% & 449 & 2,089 & 24.3 \\
++catalog & 76/88 & 86\% & 882 & 1,452 & 16.8 \\
++example & 80/88 & 91\% & 1,110 & 1,375 & 14.6 \\
+\midrule
+\multicolumn{6}{l}{\emph{\texttt{rich} arm, 3 critique-driven retries}} \\
+\quad Solve@1 \textit{(one-shot)} & 80/88 & 91\% & & & \\
+\quad Solve@2 & 85/88 & 97\% & & & \\
+\quad Solve@3 & 86/88 & 98\% & & & \\
+\quad Solve@4 \textit{(final)} & 87/88 & 99\% & & & \\
+\bottomrule
+\end{tabular}
+\end{table}

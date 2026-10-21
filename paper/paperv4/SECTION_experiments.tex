@@ -1,0 +1,159 @@
+\section{Experiments}
+\label{sec:experiments}
+
+We ask three questions in order. Does supplying facility context close the gap between what a
+model knows and what a site requires? If it does not close it completely, is what remains
+reachable by telling the model it is wrong? And what does either cost?
+
+\subsection{Setup}
+\label{sec:setup}
+
+\paragraph{Corpus.} The benchmark covers 36 application--system anchors across four
+pre-submission subtasks: software selection, input preparation, resource selection, and batch
+job creation. Not every anchor supports every subtask --- an application with no input deck
+has nothing to prepare --- so one arm holds 132 prompts, distributed 36/24/36/36.
+
+\paragraph{Split.} We separate anchors, not prompts, so that no held-out prompt shares an
+application and system with a tuning prompt. Every anchor cited in any requirement's rationale
+is a development anchor, which makes the split a consequence of how the rubric was written
+rather than a choice made afterwards. That rule yields 11 development anchors and 25 held-out
+anchors, or 88 held-out prompts per model (25/13/25/25). All numbers below are held-out unless
+stated otherwise.
+
+\paragraph{Models.} We evaluate five open-weight models served at the facility: Gemma-4-31B,
+GPT-OSS-120B, Inkling-BF16, Llama-3.1-8B, and Nemotron-3-Ultra. The completion budget is 4,096 tokens, raised
+to 16,384 for the reasoning models. We did not set a sampling temperature: every graded answer
+was decoded at whatever default the serving endpoint applied, and that value is not recorded.
+This is a real limitation. We report it rather than infer a value, and it is why the resample
+control in Section~\ref{sec:repair} is meaningful at all --- a second draw of the same prompt
+differs from the first. Setting the temperature would not have bought reproducibility in any
+case: on these reasoning models, batching in the serving stack makes identical requests return
+different completions.
+Inkling-BF16 returned no answer on 6 of its 24 input-preparation prompts, 5 of them held-out,
+so its cells number 83 rather than 88. We count those as missing rather than as failures, and
+they are not repaired.
+
+\paragraph{Grading.} A single judge model grades each answer against a versioned requirement
+library of 60 requirements, 43 of which are decided by deterministic checks and 17 by the
+judge. The judge emits per-requirement verdicts only. Python derives the three dimension
+scores and the pass decision from those verdicts, so the judge never sees or sets a score. A
+cell passes when no fatal requirement fires and correctness, completeness and usability all
+reach 2.
+
+We ran one generation and one judge replicate per cell. Grading the same answers under two
+rubric versions let us measure judge instability for free: 2.13\% of per-requirement verdicts
+flip on rules that did not change between the versions, which moves 2.8--4.2\% of cells. Treat
+any effect below roughly three points as indistinguishable from judge noise.
+
+\paragraph{Arms.} Section~\ref{sec:arms} defines the three prompt conditions and how they are
+derived. In short, \texttt{bare} withholds everything the facility could supply,
+\texttt{+catalog} restores the facts, and \texttt{+example} adds a worked artefact for the two
+subtasks that have one.
+
+\subsection{Supplied context does most of the work}
+
+Table~\ref{tab:ladder} gives the result. Pass rate rises from 15\% to 65\% when facility facts
+are restored, and to 74\% when a worked example is added. The catalogue step is five times
+larger than the example step, and it is larger on every subtask.
+
+The paired comparisons in Table~\ref{tab:mcnemar} say the same thing with the noise controlled.
+Restoring the catalogue flips 222 cells to passing and 5 to failing. That asymmetry is not
+ambiguous at any reasonable threshold.
+
+Two results qualify this picture, and they matter more than the headline.
+
+First, \textbf{input preparation barely moves}, and neither rung reaches significance there
+(\(p=0.109\) and \(p=0.344\)). It ends at 30\% while the other three subtasks end between 74\%
+and 94\%. Writing a correct input deck is not a retrieval problem. The requirements that fail
+there are arithmetic and unit consistency against the stated physical system, and no amount of
+supplied context fixes a wrong number.
+
+Second, the experiment contains two \textbf{null contrasts}, and they are informative rather than
+vacuous. Software selection and resource selection have no worked example in any condition, so
+their \texttt{+catalog} and \texttt{+example} prompts are the same text (Table~\ref{tab:armcontents}).
+Across those 250 paired cells the rung still flips 16 cells to passing and 5 to failing, and
+on resource selection alone the exact test returns \(p=0.039\) on a contrast where the prompts
+do not differ. That is a false positive at the conventional threshold. It calibrates the rest
+of the table: a rung of that magnitude is not evidence, whatever its nominal \(p\)-value. By
+that standard the catalogue effect is real on all four subtasks, and the worked-example effect
+is established only on batch job creation.
+
+Table~\ref{tab:models} shows every model follows the same shape. The weakest model gains the
+least in absolute terms and remains worst by a wide margin, so supplied context narrows the
+spread between models without removing it.
+
+\subsection{Retrieval does not substitute for curation}
+
+We replaced the curated catalogue with documentation retrieved from the facility's public
+search, spliced into the \texttt{bare} prompt at the same position. On the four models and
+rubric version for which we have matched gradings, retrieval reaches 19\% against
+\texttt{bare}'s 13\% and \texttt{+example}'s 71\% on 352 held-out cells. It gains 42 cells over
+\texttt{bare} and loses 21; against \texttt{+example} it loses 187 and gains 4.
+
+Retrieval therefore recovers a small fraction of what curation supplies, at roughly three times
+the prompt length. The gain concentrates in resource selection (8\% to 22\%), where the queue
+table is a discrete artefact that a search can return, and is absent in software selection
+(29\% to 26\%), where the needed fact is which modules this site actually installed. We
+pre-retrieve and splice rather than giving the model a search tool, so this measures whether
+retrieved documentation helps, not whether a model would ask the right question.
+
+\subsection{About half of what remains is reachable by feedback}
+\label{sec:repair}
+
+Augmentation leaves 111 failing held-out cells. We asked whether telling a model it is wrong
+recovers them: the judge's verdicts become a critique, the model revises, and the revision is
+re-graded, for up to three rounds. The critique is screened so that it names the defect without
+stating the correct value; where the screen fires, the model receives only the static rule text.
+That fallback was used on 11 of 367 critiques, and a regenerated critique passed on a further 22.
+
+Table~\ref{tab:repair} gives the outcome. Pass rate rises from 74\% to 88\%. \textbf{The control
+matters more than the headline here}: resampling at the same budget --- a fresh draw, no
+feedback --- reaches 82\%. Roughly half of the apparent gain is the model drawing again rather
+than the model responding to criticism.
+
+Repair is not a single-round phenomenon. Of 101 recovered cells, 75 pass on the first critique,
+17 on the second and 9 on the third, so a quarter of recoveries need more than one round. In 14
+cells a requirement is fixed, re-broken and fixed again across rounds; those cells pass, but
+the trajectory is not monotone, and a Solve@\(k\) curve hides this entirely.
+
+Input preparation remains the exception. It rises from 30\% to 50\%, the largest relative gain
+of any subtask, but it also starts and ends lowest. Within that, one model recovers all of its
+input-preparation failures while another recovers almost none, so the pooled figure should not
+be read as a property of the task alone.
+
+\subsection{Cost}
+
+Supplied context is close to free in latency terms, and the models differ from one another far
+more than the arms do. Table~\ref{tab:latency} shows that doubling the prompt from
+\texttt{bare} to \texttt{+example} leaves the pooled median unchanged at about 7\,s, and that
+\texttt{bare} is the \emph{slowest} arm for the reasoning model in the set --- with less
+context it reasons longer. Only the retrieval arm, at three times the prompt length, costs a
+measurable 2.4\,s.
+
+What does drive latency is how much the model writes. Table~\ref{tab:latency-subtask} shows a
+3\(\times\) to 13\(\times\) spread across subtasks for the same model. Table~\ref{tab:cost}
+gives the token picture on the one arm with per-call instrumentation: the strongest model
+spends 5,559 output tokens per call and 7,744 tokens per solved item, against the cheapest
+model's 430 and 2,043. Quality and cost are ordered the same way, and the gap is roughly
+4\(\times\) in tokens per solve.
+
+\subsection{What these numbers do not establish}
+
+The ladder is cumulative, not factorial. We do not collect a worked example without the
+catalogue, so the catalogue effect is measured with no example present and the example effect
+with the catalogue present. Their interaction is not identified.
+
+The format contract exists only for input preparation and is present in both augmented arms, so
+its contribution is bundled into that subtask's catalogue effect. We report that rung as
+``facility facts and format contract'' rather than attributing it to facts alone.
+
+Prompt length is confounded with content by construction, as in any additive ablation. The
+control that would separate them --- equal-length material drawn from the wrong anchor --- is
+not run.
+
+One generation and one judge replicate per cell means we cannot separate generation variance
+from judge variance within a cell; we bound the judge's contribution at 2.13\% of verdicts from
+the double-grading above, and the resample condition bounds generation variance at the level reported in
+Section~\ref{sec:repair}. The judge itself is not validated against human labels. Monetary cost,
+execution validation of the generated artefacts, and the closed-world arm --- which was graded
+by a different judge and is not comparable --- are outside this evaluation.

@@ -1,0 +1,101 @@
+\subsection{What each rung fixes, and what survives}
+\label{sec:failure-patterns}
+
+Pass rates say how much augmentation helps. The per-requirement verdicts say what it helps
+\emph{with}, and the answer is sharply divided: the catalogue fixes lookups, the worked example
+fixes form, and arithmetic against the physical system survives both.
+Table~\ref{tab:failure-patterns} gives representative requirements in each group.
+
+We read these counts as a diagnostic of which defects move, not as a second measure of how much
+each arm improved. Some checks return \emph{not evaluated} when the fact they need is missing,
+so one bad queue can cost one violation in the unaugmented arm rather than three, and violation
+counts understate it. Pass rate remains the endpoint. For every requirement discussed below all
+435 paired cells are evaluated in all three arms, so the movement is not an artefact of that
+censoring.
+
+\paragraph{The catalogue fixes what cannot be recalled.} The six largest reductions are all
+requirements classed as \emph{supplied} --- facts about this site that no amount of pretraining
+provides. Queue existence falls from 79 violations to zero, walltime limits from 84 to 3, node
+limits from 100 to 9, and filesystem declarations from 112 to 21. Aggregated by class,
+\emph{supplied} violations fall by 85\% (583 to 86) while \emph{knowledge} violations --- things
+a model could in principle derive --- fall by only 37\% (351 to 219). This is the mechanism
+behind the large catalogue rung in Table~\ref{tab:ladder}, and it is the expected one: the
+unaugmented model is not reasoning badly about queues, it does not know what the queues are.
+
+\paragraph{The worked example fixes form, not facts.} Its clearest effect is on invented
+syntax. \texttt{INP.common.no\_invented\_keywords} is essentially untouched by the catalogue
+(36 to 35) and then halved by the example (35 to 17): knowing which files to write does not tell
+a model which keywords are real, and one instance of a correct deck does. The same pattern holds
+for the application-specific format rules --- GROMACS \texttt{.mdp} key validity (7 to 1), HPL
+line counts (4 to 0) --- and for the last structural declarations in batch scripts, where queue
+declaration reaches zero only at the top rung. These are exactly the requirements for which a
+specification is harder to follow than an instance is to imitate.
+
+\paragraph{What survives is arithmetic and physics.} 232 violations remain at the top rung, and
+input preparation holds 117 of them while supplying only 60 of the 435 cells. The single largest
+residual is \texttt{INP.common.values\_match\_physical\_system} at 33 violations, and it is flat
+across the entire ladder: 32, 34, 33. Nothing we supplied moved it. The requirement asks whether
+the numbers written into a deck are consistent with the physical system the task describes ---
+step counts against a requested duration, atom counts against a declared species list --- and it
+fails for the same reason in every arm. The model is not missing a fact; it is doing the
+arithmetic wrong. Three further residuals have the same character: numeric truncation, rank
+arithmetic, and plausibility of sizing.
+
+\paragraph{Augmentation induces its own failures.} Two requirements get \emph{worse} when the
+catalogue is supplied. Rank arithmetic consistency rises from 4 violations to 17, and sizing
+plausibility from 10 to 20; the worked example then recovers part of each (to 11 and 14). This
+is not censoring --- all 125 resource-selection cells are evaluated in every arm --- and it is
+not abstention: answers in the unaugmented arm already contain resource numbers, 11.8 per answer
+on average. What changes is scale. Given the queue table and the build defaults, answers grow
+from about 1,960 to about 2,950 characters and from 11.8 to 17.1 numeric resource commitments,
+so an augmented answer states more interlocking quantities --- nodes, ranks per node, total
+ranks, threads --- and gives an arithmetic check more to disagree with. Supplying context does
+not only remove errors; it moves models into a regime where they make a different kind.
+
+\begin{table}[t]
+\centering
+\caption{Representative requirements by how they respond to the ladder, held-out anchors,
+paired cells ($n=435$; input-preparation rules are evaluated on 60 of them and
+application-specific rules on 5--10). Figures are violation counts under
+\texttt{bare}/\texttt{+catalog}/\texttt{+example}. \emph{Class} is the requirement's
+knowledge dependence: \emph{supplied} facts cannot be recalled from pretraining,
+\emph{knowledge} ones can in principle be derived.}
+\label{tab:failure-patterns}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llccc}
+\toprule
+Requirement & Class & bare & +cat & +ex \\
+\midrule
+\multicolumn{5}{l}{\emph{Fixed by the catalogue --- site facts}}\\
+\texttt{RES.nodes\_within\_queue\_limits}    & supplied  & 100 & 9  & 6  \\
+\texttt{BATCH.filesystems\_declared}         & supplied  & 112 & 21 & 5  \\
+\texttt{RES.walltime\_within\_queue\_limit}  & supplied  & 84  & 3  & 3  \\
+\texttt{RES.queue\_exists}                   & supplied  & 79  & 0  & 0  \\
+\texttt{SOFT.claims\_true\_to\_catalog}      & mixed     & 57  & 7  & 5  \\
+\texttt{BATCH.account\_declared}             & knowledge & 28  & 0  & 0  \\
+\midrule
+\multicolumn{5}{l}{\emph{Fixed by the worked example --- form and syntax}}\\
+\texttt{INP.no\_invented\_keywords}          & knowledge & 36  & 35 & 17 \\
+\texttt{BATCH.queue\_declared}               & knowledge & 16  & 8  & 0  \\
+\texttt{INP.gromacs.mdp\_keys\_real}         & knowledge & 9   & 7  & 1  \\
+\texttt{INP.hpl.count\_lines\_match}         & knowledge & 4   & 4  & 0  \\
+\texttt{INP.gromacs.required\_mdp\_fields}   & knowledge & 5   & 5  & 1  \\
+\midrule
+\multicolumn{5}{l}{\emph{Survives both --- arithmetic and physical consistency}}\\
+\texttt{INP.values\_match\_physical\_system} & knowledge & 32  & 34 & 33 \\
+\texttt{INP.no\_truncation}                  & knowledge & 10  & 12 & 12 \\
+\texttt{BATCH.no\_directive\_comments}       & knowledge & 13  & 12 & 11 \\
+\texttt{BATCH.inputs\_reachable}             & mixed     & 31  & 16 & 14 \\
+\midrule
+\multicolumn{5}{l}{\emph{Induced by augmentation}}\\
+\texttt{RES.rank\_arithmetic\_consistent}    & knowledge & 4   & 17 & 11 \\
+\texttt{RES.sizing\_not\_absurd}             & knowledge & 10  & 20 & 14 \\
+\midrule
+\multicolumn{5}{l}{\emph{All violations, by knowledge class}}\\
+\emph{supplied}                              &           & 583 & 86  & 55  \\
+\emph{knowledge}                             &           & 351 & 219 & 137 \\
+\emph{mixed}                                 &           & 199 & 41  & 27  \\
+\bottomrule
+\end{tabular}
+\end{table}

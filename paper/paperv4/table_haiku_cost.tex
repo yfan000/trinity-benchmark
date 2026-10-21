@@ -1,0 +1,28 @@
+\begin{table}[t]
+\centering
+\caption{Claude Haiku 4.5 cost per call on the held-out split, recorded by the answering client on every cell. Tokens are endpoint-reported and include any hidden reasoning. \emph{Latency is not comparable to Table~\ref{tab:latency-by-subtask}}, which was sampled at three concurrent workers; these timings were taken during the answer run (measured at 5 concurrent workers).}
+\label{tab:haiku-cost}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Arm} & \textbf{Subtask} & \textbf{$n$} & \textbf{In tok.} & \textbf{Out tok.} & \textbf{Med. lat. (s)} \\
+\midrule
+bare & Software & 25 & 248 & 235 & 3.0 \\
+bare & Input prep. & 13 & 1,008 & 2,754 & 17.0 \\
+bare & Resource & 25 & 619 & 952 & 8.9 \\
+bare & Batch job & 25 & 382 & 393 & 3.4 \\
+bare & \textit{all} & 88 & 504 & 855 & 7.5 \\
+\midrule
++catalog & Software & 25 & 981 & 250 & 3.3 \\
++catalog & Input prep. & 13 & 1,221 & 1,486 & 25.0 \\
++catalog & Resource & 25 & 1,042 & 1,517 & 14.0 \\
++catalog & Batch job & 25 & 909 & 350 & 2.0 \\
++catalog & \textit{all} & 88 & 1,014 & 821 & 4.2 \\
+\midrule
++example & Software & 25 & 981 & 245 & 3.5 \\
++example & Input prep. & 13 & 2,176 & 1,789 & 16.9 \\
++example & Resource & 25 & 1,042 & 1,399 & 14.4 \\
++example & Batch job & 25 & 1,344 & 462 & 3.6 \\
++example & \textit{all} & 88 & 1,278 & 863 & 5.5 \\
+\bottomrule
+\end{tabular}
+\end{table}

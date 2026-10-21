@@ -1,0 +1,47 @@
+\begin{table}[t]
+\centering
+\caption{Application--system anchors in the benchmark. 18 applications on 6 systems at two facilities (ALCF; Perlmutter at NERSC), 36 anchors in all, yielding 132 prompts per arm. $^{\dagger}$ marks the 11 development anchors; the remaining 25 are held out.}
+\label{tab:instances}
+\begin{tabular}{llll}
+\toprule
+\textbf{Application} & \textbf{Domain} & \textbf{System} & \textbf{Subtasks} \\
+\midrule
+AlphaFold & Protein structure prediction & Perlmutter$^{\dagger}$ & 4 \\
+Chai-1 & Protein structure prediction (XPU) & Aurora & 3 \\
+CP2K & Quantum chemistry / AIMD & Aurora & 3 \\
+DeepSpeed & Distributed LLM training & Sophia & 3 \\
+GROMACS & Molecular dynamics (biomolecular) & Aurora & 4 \\
+GROMACS & Molecular dynamics (biomolecular) & Polaris & 4 \\
+GROMACS & Molecular dynamics (biomolecular) & Sirius$^{\dagger}$ & 4 \\
+HACC & Cosmology & Aurora & 3 \\
+HACC & Cosmology & Perlmutter & 3 \\
+HACC & Cosmology & Polaris & 3 \\
+HPL & Dense linear algebra & Aurora & 4 \\
+HPL & Dense linear algebra & Crux$^{\dagger}$ & 4 \\
+LAMMPS & Molecular dynamics & Aurora & 4 \\
+LAMMPS & Molecular dynamics & Crux & 4 \\
+LAMMPS & Molecular dynamics & Polaris$^{\dagger}$ & 4 \\
+LAMMPS & Molecular dynamics & Sirius & 4 \\
+MOOSE & Nuclear / multiphysics & Polaris & 3 \\
+NAMD & Molecular dynamics (biomolecular) & Polaris & 3 \\
+Nek5000 & Fluid dynamics (spectral element) & Aurora & 3 \\
+nekRS & Computational fluid dynamics & Aurora & 4 \\
+nekRS & Computational fluid dynamics & Polaris$^{\dagger}$ & 4 \\
+NWChem & Computational chemistry & Aurora & 4 \\
+NWChem & Computational chemistry & Polaris$^{\dagger}$ & 4 \\
+OpenMM & Molecular dynamics (biophysics) & Aurora & 3 \\
+OpenMM & Molecular dynamics (biophysics) & Perlmutter & 3 \\
+PyTorch & Deep learning training & Sophia$^{\dagger}$ & 4 \\
+QMCPACK & Quantum Monte Carlo & Aurora$^{\dagger}$ & 4 \\
+QMCPACK & Quantum Monte Carlo & Perlmutter$^{\dagger}$ & 4 \\
+QMCPACK & Quantum Monte Carlo & Polaris & 4 \\
+QMCPACK & Quantum Monte Carlo & Sirius & 4 \\
+QMCPACK & Quantum Monte Carlo & Sophia & 4 \\
+Quantum ESPRESSO & Electronic structure (DFT) & Aurora$^{\dagger}$ & 4 \\
+Quantum ESPRESSO & Electronic structure (DFT) & Crux & 4 \\
+Quantum ESPRESSO & Electronic structure (DFT) & Sirius & 4 \\
+vLLM & LLM inference serving & Perlmutter$^{\dagger}$ & 4 \\
+vLLM & LLM inference serving & Polaris & 3 \\
+\bottomrule
+\end{tabular}
+\end{table}

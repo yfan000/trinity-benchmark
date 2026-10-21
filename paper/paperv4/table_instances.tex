@@ -1,0 +1,29 @@
+\begin{table}[t]
+\centering
+\caption{Application--system anchors in the benchmark. 18 applications on 6 systems at two facilities (ALCF; Perlmutter at NERSC), 36 anchors in all, yielding 132 prompts per arm. $^{\dagger}$ marks the 11 development anchors; the remaining 25 are held out.}
+\label{tab:instances}
+\begin{tabular}{lll}
+\toprule
+\textbf{Application} & \textbf{Domain} & \textbf{Systems} \\
+\midrule
+AlphaFold & Protein structure prediction & Perlmutter$^{\dagger}$ \\
+Chai-1 & Protein structure prediction (XPU) & Aurora \\
+CP2K & Quantum chemistry / AIMD & Aurora \\
+DeepSpeed & Distributed LLM training & Sophia \\
+GROMACS & Molecular dynamics (biomolecular) & Aurora, Polaris, Sirius$^{\dagger}$ \\
+HACC & Cosmology & Aurora, Perlmutter, Polaris \\
+HPL & Dense linear algebra & Aurora, Crux$^{\dagger}$ \\
+LAMMPS & Molecular dynamics & Aurora, Crux, Polaris$^{\dagger}$, Sirius \\
+MOOSE & Nuclear / multiphysics & Polaris \\
+NAMD & Molecular dynamics (biomolecular) & Polaris \\
+Nek5000 & Fluid dynamics (spectral element) & Aurora \\
+nekRS & Computational fluid dynamics & Aurora, Polaris$^{\dagger}$ \\
+NWChem & Computational chemistry & Aurora, Polaris$^{\dagger}$ \\
+OpenMM & Molecular dynamics (biophysics) & Aurora, Perlmutter \\
+PyTorch & Deep learning training & Sophia$^{\dagger}$ \\
+QMCPACK & Quantum Monte Carlo & Aurora$^{\dagger}$, Perlmutter$^{\dagger}$, Polaris, Sirius, Sophia \\
+Quantum ESPRESSO & Electronic structure (DFT) & Aurora$^{\dagger}$, Crux, Sirius \\
+vLLM & LLM inference serving & Perlmutter$^{\dagger}$, Polaris \\
+\bottomrule
+\end{tabular}
+\end{table}

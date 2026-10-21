@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Gemini 3.1 Flash Lite on the \texttt{rich} arm, held out: cumulative Solve@$k$ over 88 cells with up to 3 critique-driven retries. Solve@1 is the one-shot pass rate. The denominator is every held-out cell at every $k$. \emph{No resample control was run}, so the gain above Solve@1 cannot be separated from the variance of drawing again. Critique provenance: 29 \texttt{critique}, 3 \texttt{critique\_retry}, 2 \texttt{rule\_only}.}
+\label{tab:gemini31flashlite-solve}
+\begin{tabular}{lrrl}
+\toprule
+& \textbf{Cells} & \textbf{Rate} & \\
+\midrule
+Solve@1 & 72/88 & 82\% &  \\
+Solve@2 & 78/88 & 89\% &  \\
+Solve@3 & 80/88 & 91\% &  \\
+Solve@4 & 84/88 & 95\% & \textit{final} \\
+\bottomrule
+\end{tabular}
+\end{table}
