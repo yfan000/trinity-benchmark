@@ -2,9 +2,12 @@
 """Multi-turn tool-calling loop for the Trinity v11 arms.
 
 ONE REQUEST PATH, AS IN `_run_base`. The loop sends OpenAI-format `tools`, executes whatever the
-model asks for through `iri_tools.Executor` (which enforces the read-only allowlist), appends the
-results as `role: "tool"` messages and goes round again until the model answers in prose or the
-turn cap is hit.
+model asks for through `mcp_tools.MCPExecutor` -- the real ALCF MCP server over stdio, with
+mutating tools refused in read-only phases -- appends the results as `role: "tool"` messages and
+goes round again until the model answers in prose or the turn cap is hit.
+
+THE TOOL LIST IS THE SERVER'S, NOT OURS. Schemas come from `list_tools()`, so the model sees
+exactly what ALCF ships and there is no second copy to drift out of step with it.
 
 WHAT IS RECORDED, AND WHY ALL OF IT. Per episode: every model request's token counts and latency,
 every tool call with its arguments and the raw response, refusals, and the final text. Scoring
@@ -25,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 import httpx                                                    # noqa: E402
 import config                                                   # noqa: E402
 from benchmark._run_base import MODELS, endpoint, max_tokens_for  # noqa: E402
-from benchmark.iri_tools import Executor, openai_schema          # noqa: E402
+from benchmark.mcp_tools import MCPExecutor                       # noqa: E402
 
 MAX_TURNS = 8
 MAX_TOOL_CALLS = 20
@@ -82,12 +85,17 @@ def _post(model: str, messages: list, tools: list) -> tuple[dict, dict]:
 
 
 def run_episode(model: str, task_id: str, prompt: str, system: str = "",
-                toolset: str = "readonly", max_turns: int = MAX_TURNS) -> Episode:
-    ex = Executor(toolset=toolset)
-    tools = openai_schema(toolset)
+                allow_mutating: bool = False, max_turns: int = MAX_TURNS,
+                executor: "MCPExecutor | None" = None) -> Episode:
+    """Pass `executor` to reuse one MCP server across episodes; otherwise one is started and
+    stopped per episode, which costs a subprocess launch each time."""
+    own = executor is None
+    ex = executor or MCPExecutor(allow_mutating=allow_mutating)
+    tools = ex.openai_schema()
     msgs = ([{"role": "system", "content": system}] if system else []) + \
            [{"role": "user", "content": prompt}]
-    ep = Episode(model=model, task_id=task_id, toolset=toolset)
+    ep = Episode(model=model, task_id=task_id,
+                 toolset="mcp-all" + ("" if allow_mutating else "-readonly"))
     for turn in range(1, max_turns + 1):
         ep.turns = turn
         msg, meta = _post(model, msgs, tools)
@@ -117,16 +125,18 @@ def run_episode(model: str, task_id: str, prompt: str, system: str = "",
                          "name": fn.get("name"), "content": json.dumps(res.content)[:4000]})
     else:
         ep.hit_cap = True
-    ep.tool_trace = ex.trace
+    ep.tool_trace = list(ex.trace)
     ep.messages = msgs
+    if own:
+        ex.close()
     return ep
 
 
 if __name__ == "__main__":
     m = sys.argv[1] if len(sys.argv) > 1 else "claudeopus5"
     ep = run_episode(m, "smoke",
-                     "Which ALCF projects do I belong to, and how many node-hours "
-                     "remain on Polaris? Answer concisely.")
+                     "Is Polaris up right now, and what is in /home/yuping? "
+                     "Use the tools. Answer concisely.")
     print(f"model={ep.model} turns={ep.turns} cap={ep.hit_cap} err={ep.error[:70]}")
     print("tools:", ep.tool_names)
     print("totals:", ep.totals())
