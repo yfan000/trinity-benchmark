@@ -39,10 +39,23 @@ SYSTEMS = {
     "aurora":  {"id": "0325fc07-6fb7-4453-b772-3d5030b2df72", "filesystems": "home:flare"},
     "crux":    {"id": "8b9b42f7-572a-4909-8472-a0453436304c", "filesystems": "home:eagle"},
 }
+# Globus COLLECTION ids -- distinct from the IRI FILESYSTEM ids above, and easy to confuse.
+# Both appear in the alcf_tokens cache with refresh tokens, so an ALCF-side ls needs no local
+# Globus Connect Personal install; only staging FROM this machine does.
+COLLECTIONS = {"/home/": ("9032dd3a-e841-4687-a163-2720da731b5b", "home"),
+               "/eagle/": ("05d2c76a-e867-4f67-aa57-76edeb0beda0", "eagle"),
+               "/lus/eagle/": ("05d2c76a-e867-4f67-aa57-76edeb0beda0", "eagle")}
 FILESYSTEMS = {"/home/": "6115bd2c-957a-4543-abff-5fae52992ff2",
                "/eagle/": "1c3ad9d4-2e91-42bc-becb-72b1fde1235c",
                "/lus/eagle/": "1c3ad9d4-2e91-42bc-becb-72b1fde1235c"}
 MUTATING = {"submit_job", "cancel_job", "stage_to_alcf"}
+# Guard rails: upstream SES caps nodes/walltime and pins the account. MIN is ours --
+# Phase 0 measured the scheduler rejecting 60 s with HTTP 500.
+MAX_NODES, MAX_WALLTIME_SEC, MIN_WALLTIME_SEC = 2, 1800, 300
+DEFAULT_ACCOUNT = "UIC-HPC"
+ALLOWED_ACCOUNTS = {"UIC-HPC"}
+JOB_PREAMBLE = ("export HTTP_PROXY=http://proxy.alcf.anl.gov:3128\n"
+                "export HTTPS_PROXY=http://proxy.alcf.anl.gov:3128\n")
 
 
 class _Bucket:
@@ -243,17 +256,24 @@ class Executor:
             return r.text[:self.max_chars], r.status_code
 
     def _read_file(self, a):
+        # POST with a JSON body, not GET with query params. The upstream SES code issues a GET,
+        # which v2 answers with 405 -- it presumably predates the v1->v2 move. Verified against
+        # the v2 OpenAPI spec: /filesystem/view/{resource_id} is POST, body {path,size,offset}.
         path = a["path"]
         _BUCKET.take()
-        sub = requests.get(f"{API}/filesystem/view/{_filesystem_id(path)}",
-                           params={"path": path, "size": a.get("size", 4000),
-                                   "offset": a.get("offset", 0)},
-                           headers=_headers(), timeout=30)
-        if sub.status_code != 200:
-            return (sub.json() if sub.headers.get("content-type", "").startswith("application/")
-                    else sub.text[:400]), sub.status_code
-        tid = sub.json().get("task_id")
-        for _ in range(15):                     # upstream waits 60 s; halve it for a benchmark
+        sub = requests.post(f"{API}/filesystem/view/{_filesystem_id(path)}",
+                            json={"path": path, "size": a.get("size", 4000),
+                                  "offset": a.get("offset", 0)},
+                            headers=_headers(), timeout=30)
+        if sub.status_code not in (200, 201, 202):
+            try:
+                return sub.json(), sub.status_code
+            except ValueError:
+                return sub.text[:400], sub.status_code
+        tid = (sub.json() or {}).get("task_id")
+        if not tid:
+            return sub.json(), sub.status_code          # synchronous reply, nothing to poll
+        for _ in range(15):                              # upstream waits 60 s; halve it here
             time.sleep(2)
             _BUCKET.take()
             task = requests.get(f"{API}/task/{tid}", headers=_headers(), timeout=30).json()
@@ -284,11 +304,127 @@ class Executor:
                 {"error": "no Globus Connect Personal collection on this machine"}), 200
 
     def _globus_ls(self, a):
-        return {"error": "globus_ls needs a transfer token and a local collection; "
-                         "not configured in this environment"}, None
+        """location="alcf" needs only the transfer consent for that collection; "local" needs a
+        Globus Connect Personal install, which this machine does not have."""
+        import globus_sdk
+        from alcf_tokens.auth import get_transfer_authorizer
+        path, loc = a["path"], a.get("location", "alcf")
+        if loc == "local":
+            from globus_sdk import LocalGlobusConnectPersonal
+            cid = LocalGlobusConnectPersonal().endpoint_id
+            if not cid:
+                return {"error": "no Globus Connect Personal collection on this machine; "
+                                 'use location="alcf"'}, None
+            target = path
+        elif loc == "alcf":
+            hit = next(((c, p) for p, (c, _n) in COLLECTIONS.items() if path.startswith(p)), None)
+            if not hit:
+                return {"error": f"path must start with one of {sorted(COLLECTIONS)}"}, None
+            cid, pre = hit
+            target = "/" + path[len(pre):]
+        else:
+            return {"error": 'location must be "local" or "alcf"'}, None
+        _BUCKET.take()
+        try:
+            tc = globus_sdk.TransferClient(authorizer=get_transfer_authorizer([cid]))
+            entries = list(tc.operation_ls(cid, path=target))
+        except Exception as e:
+            return {"error": f"{type(e).__name__}: {str(e)[:300]}"}, None
+        return {"path": path, "collection": cid,
+                "entries": [{"name": e["name"], "type": e["type"], "size": e.get("size")}
+                            for e in entries[:60]],
+                "n": len(entries)}, 200
 
     def _transfer_status(self, a):
-        return {"error": "transfer_status needs a transfer token; not configured here"}, None
+        import globus_sdk
+        from alcf_tokens.auth import get_transfer_authorizer
+        _BUCKET.take()
+        try:
+            tc = globus_sdk.TransferClient(authorizer=get_transfer_authorizer())
+            t = tc.get_task(a["task_id"])
+        except Exception as e:
+            return {"error": f"{type(e).__name__}: {str(e)[:300]}"}, None
+        return {k: t.get(k) for k in ("task_id", "status", "files_transferred",
+                                      "bytes_transferred", "label", "nice_status")}, 200
+
+
+    # -- mutating implementations. Unreachable unless allow_mutating=True. -----------
+    def _submit_job(self, a):
+        """SES semantics: `commands` under bash -lc, with proxy+conda prepended unless
+        setup_env is False. Guard rails are upstream's, kept deliberately."""
+        sysname = str(a["system"]).lower()
+        nodes, wall = int(a.get("nodes", 1)), int(a.get("walltime_sec", 600))
+        if nodes > MAX_NODES:
+            return {"error": f"{nodes} nodes exceeds the {MAX_NODES}-node limit"}, None
+        if wall > MAX_WALLTIME_SEC:
+            return {"error": f"{wall}s exceeds the {MAX_WALLTIME_SEC}s limit"}, None
+        if wall < MIN_WALLTIME_SEC:
+            return {"error": f"{wall}s is below the {MIN_WALLTIME_SEC}s scheduler minimum"}, None
+        acct = a.get("account", DEFAULT_ACCOUNT)
+        if ALLOWED_ACCOUNTS and acct not in ALLOWED_ACCOUNTS:
+            return {"error": f"account {acct!r} not allowed here; use {sorted(ALLOWED_ACCOUNTS)}"}, None
+        cmds = a["commands"] if not a.get("setup_env", True) else JOB_PREAMBLE + a["commands"]
+        body = {"executable": "/bin/bash", "arguments": ["-lc", cmds],
+                "name": a.get("name", "trinity-v11"),
+                "stdout_path": a["stdout_path"],
+                "stderr_path": a.get("stderr_path", a["stdout_path"].rsplit(".", 1)[0] + ".err"),
+                "resources": {"node_count": nodes},
+                "attributes": {"duration": wall, "queue_name": a.get("queue", "debug"),
+                               "account": acct,
+                               "custom_attributes": {"filesystems": SYSTEMS[sysname]["filesystems"]}}}
+        _BUCKET.take()
+        r = requests.post(f"{API}/compute/job/{_resource_id(sysname)}", json=body,
+                          headers=_headers(), timeout=120)
+        try:
+            return r.json(), r.status_code
+        except ValueError:
+            return r.text[:400], r.status_code
+
+    def _cancel_job(self, a):
+        _BUCKET.take()
+        r = requests.delete(f"{API}/compute/cancel/{_resource_id(a['system'])}/{a['job_id']}",
+                            headers=_headers(), timeout=30)
+        if r.status_code == 204:
+            return {"cancelled": a["job_id"]}, 200
+        try:
+            return r.json(), r.status_code
+        except ValueError:
+            return r.text[:400], r.status_code
+
+    def _stage_to_alcf(self, a):
+        """Local GCP collection -> an ALCF collection. Returns a task id; the transfer is
+        asynchronous, so SUCCEEDED from transfer_status is the only proof it landed."""
+        import globus_sdk
+        from globus_sdk import LocalGlobusConnectPersonal
+        from alcf_tokens.auth import get_transfer_authorizer
+        src = LocalGlobusConnectPersonal().endpoint_id
+        if not src:
+            return {"error": "no Globus Connect Personal collection on this machine; "
+                             "install and start GCP before staging"}, None
+        dest_path = a["alcf_path"]
+        hit = next(((c, pre) for pre, (c, _n) in COLLECTIONS.items() if dest_path.startswith(pre)), None)
+        if not hit:
+            return {"error": f"alcf_path must start with one of {sorted(COLLECTIONS)}"}, None
+        dst, pre = hit
+        target = "/" + dest_path[len(pre):]
+        _BUCKET.take()
+        try:
+            tc = globus_sdk.TransferClient(authorizer=get_transfer_authorizer([src, dst]))
+            # globus-sdk 4.x dropped the TransferClient first argument; 3.x requires it.
+            # alcf_tokens ships `sdk_is_above_4_0_0` for the same reason.
+            try:
+                td = globus_sdk.TransferData(src, dst, label=a.get("label", "trinity-v11 stage"),
+                                             sync_level="checksum")
+            except TypeError:
+                td = globus_sdk.TransferData(tc, src, dst,
+                                             label=a.get("label", "trinity-v11 stage"),
+                                             sync_level="checksum")
+            td.add_item(a["local_path"], target, recursive=bool(a.get("recursive", False)))
+            r = tc.submit_transfer(td)
+        except Exception as e:
+            return {"error": f"{type(e).__name__}: {str(e)[:300]}"}, None
+        return {"task_id": r["task_id"], "status": r.get("code"),
+                "note": "asynchronous -- poll transfer_status until SUCCEEDED"}, 200
 
     def _done(self, r: ToolResult) -> ToolResult:
         self.trace.append({"tool": r.name, "arguments": r.arguments, "http": r.http,
