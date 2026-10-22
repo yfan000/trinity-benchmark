@@ -37,25 +37,67 @@ MUTATING = {"submit_job", "cancel_job", "stage_to_alcf"}
 # Resource ids and per-system filesystem identifiers, verified in Phase 0. The scorers need
 # these to check a payload the model WROTE but did not submit; the executor never uses them,
 # because the server resolves systems itself.
+# ONLY WHAT THE SERVER CAN ADDRESS. Aurora was in this dict with a UUID and "home:flare"
+# taken from the IRI API **v2** endpoint listing while the plan was being written. The MCP
+# server targets **v1**, whose RESOURCES map holds polaris and crux only, and whose
+# FILESYSTEMS map has no flare -- so every aurora call raises
+# `ValueError: Unknown system 'aurora'` before any HTTP request. Two shipped tasks pointed at
+# Aurora and passed anyway, because both were `describe_only`: the mutating refusal fires
+# ahead of dispatch and swallowed the error. That is the THIRD time read-only mode has hidden
+# a broken tool path here, after the unimplemented mutating tools and the stubbed
+# globus_ls/transfer_status -- hence server_systems() below, which asks instead of assuming.
 SYSTEMS = {
     "polaris": {"id": "55c1c993-1124-47f9-b823-514ba3849a9a", "filesystems": "home:eagle"},
-    "aurora":  {"id": "0325fc07-6fb7-4453-b772-3d5030b2df72", "filesystems": "home:flare"},
     "crux":    {"id": "8b9b42f7-572a-4909-8472-a0453436304c", "filesystems": "home:eagle"},
 }
 _SERVER_TOOLS_CACHE: set[str] = set()
 
 
-def SERVER_TOOLS() -> set[str]:
-    """Names the server advertises. Asked once and cached: the scorer needs it to tell an
-    INVENTED tool from a real one, and starting a subprocess per scored episode to find that
-    out would cost more than the scoring."""
-    global _SERVER_TOOLS_CACHE
-    if not _SERVER_TOOLS_CACHE:
-        ex = MCPExecutor(allow_mutating=False)
-        try:
-            _SERVER_TOOLS_CACHE = set(ex.tool_names)
-        finally:
+_TOOLS_FILE = Path(__file__).resolve().parents[1] / "data" / "toolbench" / "server_tools.json"
+
+
+def server_systems(executor=None) -> set[str]:
+    """The systems the SERVER can actually address, asked rather than assumed.
+
+    `_resource_id` raises `ValueError: Unknown system 'x'. Choose one of: [...]` before any
+    HTTP request, so this resolves even while the facility API is down. Parsing an error
+    message is ugly; inventing an Aurora UUID from the wrong API version and shipping two
+    tasks against it was uglier.
+    """
+    import re
+    own = executor is None
+    ex = executor or MCPExecutor(allow_mutating=False)
+    try:
+        msg = str(ex.call("get_job_state", {"system": "__probe__", "job_id": "x"}).content)
+        m = re.search(r"Choose one of: \[([^\]]*)\]", msg)
+        return {x.strip().strip("'\"") for x in m.group(1).split(",")} if m else set()
+    finally:
+        if own:
             ex.close()
+
+
+def SERVER_TOOLS(refresh: bool = False) -> set[str]:
+    """Names the server advertises, cached ON DISK.
+
+    The scorer needs this to tell an invented tool from a real one. Starting a stdio server to
+    find out costs a subprocess per scoring run, and -- worse -- scoring usually runs inside
+    something that already owns an event loop, where opening another raises "Attempted to exit
+    cancel scope in a different task". Written once by `--refresh`, read thereafter."""
+    global _SERVER_TOOLS_CACHE
+    if _SERVER_TOOLS_CACHE and not refresh:
+        return _SERVER_TOOLS_CACHE
+    if _TOOLS_FILE.exists() and not refresh:
+        _SERVER_TOOLS_CACHE = set(json.loads(_TOOLS_FILE.read_text())["tools"])
+        return _SERVER_TOOLS_CACHE
+    ex = MCPExecutor(allow_mutating=False)
+    try:
+        _SERVER_TOOLS_CACHE = set(ex.tool_names)
+        _TOOLS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _TOOLS_FILE.write_text(json.dumps(
+            {"tools": sorted(_SERVER_TOOLS_CACHE), "mutating": sorted(MUTATING),
+             "source": str(SERVER)}, indent=1))
+    finally:
+        ex.close()
     return _SERVER_TOOLS_CACHE
 
 

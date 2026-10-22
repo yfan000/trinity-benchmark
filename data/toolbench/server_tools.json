@@ -1,0 +1,21 @@
+{
+ "tools": [
+  "cancel_job",
+  "get_job_state",
+  "get_system_status",
+  "globus_ls",
+  "list_jobs",
+  "local_endpoint",
+  "read_file",
+  "retrieve_alcf_docs",
+  "stage_to_alcf",
+  "submit_job",
+  "transfer_status"
+ ],
+ "mutating": [
+  "cancel_job",
+  "stage_to_alcf",
+  "submit_job"
+ ],
+ "source": "/Users/fany/Desktop/cluade_test/Service_Enabled_Science/05_Agentic_Workflows/alcf_mcp.py"
+}

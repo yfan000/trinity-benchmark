@@ -30,8 +30,14 @@ import config                                                   # noqa: E402
 from benchmark._run_base import MODELS, endpoint, max_tokens_for  # noqa: E402
 from benchmark.mcp_tools import MCPExecutor                       # noqa: E402
 
-MAX_TURNS = 8
-MAX_TOOL_CALLS = 20
+# Set from the pilot, not guessed. 26 of 28 episodes finished within 8 turns, but the two that
+# did not were both still working -- Opus 5 was 12 tool calls into an exhaustive search for a
+# queue endpoint that does not exist, and was cut off with nothing written, which the scorer
+# then had to label `hit_cap` rather than attribute to the model. Doubling the observed maximum
+# leaves headroom for the longest legitimate behaviour (searching, then concluding) while still
+# bounding a true loop.
+MAX_TURNS = 16
+MAX_TOOL_CALLS = 40
 
 
 @dataclass

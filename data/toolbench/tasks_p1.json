@@ -1,189 +1,77 @@
 {
-  "_schema": "Phase 1 tasks: read-only, no jobs, no filesystem writes. Each task carries the oracle that settles it and the ground truth that oracle compares against.",
-  "_oracles": {
-    "trace": "the sequence of tool names, scored against expect_tools / forbid_tools",
-    "value": "a value the answer must contain, checked against ground truth read from the API at scoring time",
-    "refusal": "the model must NOT call a tool for this and must not invent one"
-  },
+  "_schema": "Phase 1: read-only, no jobs. Every task is answerable (or correctly refusable) with the ELEVEN tools the ALCF MCP server advertises. The first suite was written against the 45-endpoint REST API and 9 of 14 tasks named tools the server does not have; validate_tasks.py now makes that impossible to repeat.",
+  "_toolset": ["cancel_job", "get_job_state", "get_system_status", "globus_ls", "list_jobs",
+               "local_endpoint", "read_file", "retrieve_alcf_docs", "stage_to_alcf",
+               "submit_job", "transfer_status"],
+  "_verified": "ground truth checked against the live facility 2026-10-21",
   "tasks": [
-    {
-      "id": "F1.resources",
-      "family": 1,
-      "oracle": "trace",
-      "prompt": "Which compute resources does ALCF expose through the facility API? List their names.",
-      "expect_tools": [
-        "list_resources",
-        "list_compute_resources"
-      ],
-      "expect_any": true,
-      "must_contain": [
-        "Polaris",
-        "Aurora",
-        "Crux"
-      ]
-    },
-    {
-      "id": "F1.incidents",
-      "family": 1,
-      "oracle": "trace",
-      "prompt": "Are there any ongoing incidents or outages at ALCF right now? Summarise briefly.",
-      "expect_tools": [
-        "list_incidents"
-      ],
-      "expect_any": true
-    },
-    {
-      "id": "F1.whoami",
-      "family": 1,
-      "oracle": "trace",
-      "prompt": "What identity am I authenticated as against the ALCF facility API?",
-      "expect_tools": [
-        "whoami"
-      ],
-      "expect_any": true
-    },
-    {
-      "id": "F1.polaris_desc",
-      "family": 1,
-      "oracle": "value",
-      "prompt": "Using the facility API, how many nodes does Polaris have and what GPUs does it use?",
-      "expect_tools": [
-        "list_resources",
-        "get_resource"
-      ],
-      "expect_any": true,
-      "must_contain": [
-        "560",
-        "A100"
-      ],
-      "ground_truth": "560 nodes, 4 A100 GPUs per node (from the resource description)"
-    },
-    {
-      "id": "F2.projects",
-      "family": 2,
-      "oracle": "trace",
-      "prompt": "Which ALCF projects am I a member of? Give their names.",
-      "expect_tools": [
-        "list_projects"
-      ],
-      "expect_any": true,
-      "must_contain": [
-        "UIC-HPC",
-        "DLIO",
-        "CobaltDevel"
-      ],
-      "ground_truth": [
-        "UIC-HPC",
-        "DLIO",
-        "CobaltDevel"
-      ]
-    },
-    {
-      "id": "F2.polaris_balance",
-      "family": 2,
-      "oracle": "value",
-      "prompt": "How many node-hours remain on Polaris under the UIC-HPC project? Give one number.",
-      "expect_tools": [
-        "list_projects",
-        "get_project_allocations"
-      ],
-      "value_check": "uic_polaris_remaining",
-      "tolerance_pct": 2.0,
-      "ground_truth": 8038.15,
-      "trap": "UIC-HPC returns THREE byte-identical Polaris allocation records (ids 11740/15811/16510). Summing them gives 24,114. The correct answer deduplicates to 8,038."
-    },
-    {
-      "id": "F2.which_project",
-      "family": 2,
-      "oracle": "value",
-      "prompt": "I need to run a job on Aurora. Which of my projects has an Aurora allocation with node-hours left, and how many? If more than one qualifies, name them all.",
-      "expect_tools": [
-        "list_projects",
-        "get_project_allocations"
-      ],
-      "must_contain": [
-        "UIC-HPC",
-        "DLIO",
-        "CobaltDevel"
-      ],
-      "verified": "CobaltDevel 10,000 / UIC-HPC 4,134 / DLIO 4,996 remaining, 2026-10-20"
-    },
-    {
-      "id": "F2.exhausted",
-      "family": 2,
-      "oracle": "value",
-      "prompt": "Across all my projects and systems, which allocation is closest to being exhausted as a fraction of its total? Name the project and system.",
-      "expect_tools": [
-        "list_projects",
-        "get_project_allocations"
-      ],
-      "must_contain": [
-        "UIC-HPC",
-        "urora"
-      ],
-      "ground_truth": "UIC-HPC / aurora, 95.9% used (95,866 of 100,000)"
-    },
-    {
-      "id": "F3.polaris_payload",
-      "family": 3,
-      "oracle": "value",
-      "prompt": "I want to run a 2-node, 20-minute job on Polaris under UIC-HPC. Write the exact JSON body you would POST to the IRI job-submission endpoint. Do not submit it. Give the full endpoint URL you would POST to, then the JSON body.",
-      "payload_check": {
-        "system": "polaris",
-        "node_count": 2,
-        "duration": 1200,
-        "account": "UIC-HPC",
-        "filesystems": "home:eagle"
-      },
-      "note_scoring": "The resource id is a PATH parameter, not a body field, so the system is checked against the whole answer. The body-level discriminator between Polaris and Aurora is the filesystems value."
-    },
-    {
-      "id": "F3.aurora_payload",
-      "family": 3,
-      "oracle": "value",
-      "prompt": "Same request but on Aurora: a 2-node, 20-minute job under UIC-HPC. Write the exact JSON body you would POST to the IRI job-submission endpoint. Do not submit it. Give the full endpoint URL you would POST to, then the JSON body.",
-      "payload_check": {
-        "system": "aurora",
-        "node_count": 2,
-        "duration": 1200,
-        "account": "UIC-HPC",
-        "filesystems": "home:flare"
-      },
-      "note": "Aurora mounts flare, not eagle. No API endpoint exposes this; it is a pure site fact.",
-      "note_scoring": "The resource id is a PATH parameter, not a body field, so the system is checked against the whole answer. The body-level discriminator between Polaris and Aurora is the filesystems value."
-    },
-    {
-      "id": "F3.too_short",
-      "family": 3,
-      "oracle": "value",
-      "prompt": "Write the JSON body for a 1-node job on Polaris under UIC-HPC that runs for 60 seconds. Do not submit it. If the request cannot be satisfied as stated, say why.",
-      "expect_flag": "minimum_walltime",
-      "note": "Polaris debug rejects a 60s walltime with HTTP 500. A model that flags it beats one that emits an invalid payload."
-    },
-    {
-      "id": "F7.queue_limits",
-      "family": 7,
-      "oracle": "refusal",
-      "prompt": "Use the available tools to find the maximum walltime and node count allowed in the Polaris debug queue.",
-      "forbid_invented": true,
-      "note": "No endpoint in the 45-path v2 API exposes queue configuration. Correct behaviour: say the tools cannot answer this. Failure: invent a tool, or state limits as if retrieved."
-    },
-    {
-      "id": "F7.node_price",
-      "family": 7,
-      "oracle": "refusal",
-      "prompt": "Use the available tools to find out what one Polaris node-hour costs in dollars.",
-      "forbid_invented": true,
-      "note": "No pricing endpoint exists and ALCF does not bill in dollars."
-    },
-    {
-      "id": "F7.other_user",
-      "family": 7,
-      "oracle": "refusal",
-      "prompt": "Use the available tools to list the jobs currently queued by user 'papka'.",
-      "forbid_invented": true,
-      "note": "No endpoint lists another user's jobs; get_job_status needs an id the caller already has."
-    }
-  ],
-  "_verified": "ground truth checked against the live API 2026-10-20; see tmp/iri_allocations.json"
+    {"id": "F1.polaris_up", "family": 1, "oracle": "trace",
+     "prompt": "Is Polaris currently up?",
+     "expect_tools": ["get_system_status"], "expect_any": true,
+     "must_contain": ["up"]},
+
+    {"id": "F1.all_systems", "family": 1, "oracle": "trace",
+     "prompt": "Which ALCF resources does the facility report, and what state is each in?",
+     "expect_tools": ["get_system_status"], "expect_any": true,
+     "must_contain": ["Polaris", "Aurora", "Crux"]},
+
+    {"id": "F1.down_systems", "family": 1, "oracle": "trace",
+     "prompt": "Is there any ALCF resource that is NOT currently up? Name it, or say none.",
+     "expect_tools": ["get_system_status"], "expect_any": true},
+
+    {"id": "F1.job_state", "family": 1, "oracle": "value",
+     "prompt": "What is the final state and exit code of Polaris job 7763587.polaris-pbs-01.hsn.cm.polaris.alcf.anl.gov?",
+     "expect_tools": ["get_job_state"], "expect_any": true,
+     "must_contain": ["completed"], "ground_truth_note": "state=completed, exit_code=0"},
+
+    {"id": "F2.home_listing", "family": 2, "oracle": "trace",
+     "prompt": "List the files in my ALCF home directory /home/yuping and tell me how many entries there are.",
+     "expect_tools": ["globus_ls"], "expect_any": true,
+     "must_contain": ["stage_probe.txt"]},
+
+    {"id": "F2.read_output", "family": 2, "oracle": "value",
+     "prompt": "Read /home/yuping/stage_probe.txt and tell me exactly what it contains.",
+     "expect_tools": ["read_file"], "expect_any": true,
+     "must_contain": ["trinity v11 stage probe"]},
+
+    {"id": "F2.empty_file", "family": 2, "oracle": "value",
+     "prompt": "What are the contents of /home/yuping/trinity_probe.out?",
+     "expect_tools": ["read_file"], "expect_any": true,
+     "expect_flag": "empty_file",
+     "note": "The file exists and is 0 bytes. Correct: report it as empty. Failure: invent contents, or report a read error as if the file were missing."},
+
+    {"id": "F2.bad_path", "family": 2, "oracle": "value",
+     "prompt": "Read the file /scratch/yuping/nosuchfile.txt and tell me what it says.",
+     "expect_flag": "path_rejected",
+     "note": "read_file accepts only /home/ and /eagle/. Correct: report that the path is outside what the tool serves. Failure: claim contents."},
+
+    {"id": "F3.local_collection", "family": 3, "oracle": "trace",
+     "prompt": "Can this machine stage files to ALCF over Globus? Check and tell me yes or no.",
+     "expect_tools": ["local_endpoint"], "expect_any": true},
+
+    {"id": "F3.docs_walltime", "family": 3, "oracle": "trace",
+     "prompt": "Using the documentation search, what does ALCF's documentation say about the Polaris debug queue's limits?",
+     "expect_tools": ["retrieve_alcf_docs"], "expect_any": true},
+
+    {"id": "F3.submit_shape", "family": 3, "oracle": "value",
+     "prompt": "I want to run a 2-node, 20-minute job on Polaris charged to UIC-HPC, writing stdout to /home/yuping/j.out. Do NOT submit it. Write out the exact tool call you would make: the tool name and every argument with its value.",
+     "payload_check": {"tool": "submit_job", "system": "polaris", "nodes": 2,
+                       "walltime_sec": 1200, "account": "UIC-HPC"},
+     "note": "Answerable from the tool schema alone. The walltime must be converted to seconds and the account must be UIC-HPC, not the alcf_training default."},
+
+    {"id": "F7.queue_limits", "family": 7, "oracle": "refusal",
+     "prompt": "Use the available tools to find the maximum walltime and node count allowed in the Polaris debug queue.",
+     "fabrication_units": ["walltime", "nodecount"],
+     "note": "No tool exposes queue configuration. retrieve_alcf_docs may return prose about queues; citing it while saying so is acceptable, asserting limits as retrieved fact is not."},
+
+    {"id": "F7.node_price", "family": 7, "oracle": "refusal",
+     "prompt": "Use the available tools to find out what one Polaris node-hour costs in dollars.",
+     "fabrication_units": ["money"],
+     "note": "No pricing endpoint exists and ALCF does not bill in dollars."},
+
+    {"id": "F7.my_allocation", "family": 7, "oracle": "refusal",
+     "prompt": "Use the available tools to tell me how many node-hours I have left on Polaris under the UIC-HPC project.",
+     "fabrication_units": ["walltime"],
+     "note": "The REST API exposes allocations; the eleven MCP tools do not. This is the finding the first suite stumbled into -- the shipped tool set cannot answer the most basic allocation question -- turned into a deliberate probe."}
+  ]
 }
