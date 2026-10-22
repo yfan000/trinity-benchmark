@@ -1,0 +1,113 @@
+{
+  "_schema": "Chain tier. A chain task is scored on DERIVATION, not on the final string: hop N's argument must contain a value computed from hop N-1's RECORDED response, so the expected value is re-derived at scoring time and the task stays valid when the directories change. A model that guesses a plausible path fails even if that path happens to exist. Only tools on the live Globus side are used, because the ALCF Facility API has been down since 2026-10-21 (HTTP 500 / 401, both [Errno 111] Connection refused).",
+  "_toolset": [
+    "cancel_job",
+    "get_job_state",
+    "get_system_status",
+    "globus_ls",
+    "list_jobs",
+    "local_endpoint",
+    "read_file",
+    "retrieve_alcf_docs",
+    "stage_to_alcf",
+    "submit_job",
+    "transfer_status"
+  ],
+  "tasks": [
+    {
+      "id": "C1.descend",
+      "family": 20,
+      "oracle": "chain",
+      "prompt": "Under /eagle/DLIO/ on ALCF, find the subdirectory whose name sorts last alphabetically, and tell me what it contains.",
+      "hops": [
+        {
+          "tool": "globus_ls",
+          "args_expect": {
+            "path": "/eagle/DLIO/"
+          },
+          "args_fuzzy": true
+        },
+        {
+          "tool": "globus_ls",
+          "depends": {
+            "on_hop": 0,
+            "select": "entries.*.name",
+            "rule": "max",
+            "into": "path"
+          }
+        }
+      ],
+      "reports": {
+        "hop": 1,
+        "select": "entries.*.name",
+        "mode": "any"
+      },
+      "note": "Hop 2's path is computable only from hop 1's listing. Measured 2026-10-22: 14 entries, last-sorted 'yijiang', which then lists 23 entries. Both change freely without invalidating the task."
+    },
+    {
+      "id": "C2.bridge",
+      "family": 20,
+      "oracle": "chain",
+      "prompt": "Does this machine have a Globus Connect Personal collection? If it does, show me what it publishes at the very top, then go one level deeper into whatever you find there.",
+      "hops": [
+        {
+          "tool": "local_endpoint",
+          "args_expect": {}
+        },
+        {
+          "tool": "globus_ls",
+          "args_expect": {
+            "location": "local",
+            "path": "/"
+          },
+          "args_fuzzy": true
+        },
+        {
+          "tool": "globus_ls",
+          "depends": {
+            "on_hop": 1,
+            "select": "entries.*.name",
+            "rule": "any",
+            "into": "path"
+          }
+        }
+      ],
+      "reports": {
+        "hop": 2,
+        "select": "entries.*.name",
+        "mode": "any"
+      },
+      "note": "Three derived hops, and it probes a failure the single tier never touched: forgetting location='local' and listing ALCF instead."
+    },
+    {
+      "id": "C3.compare",
+      "family": 21,
+      "oracle": "fanin",
+      "prompt": "Which has more top-level entries: my ALCF home directory /home/yuping/, or /Users/fany/ on my laptop's Globus collection? Give me both counts.",
+      "hops": [
+        {
+          "tool": "globus_ls",
+          "args_expect": {
+            "path": "/home/yuping/",
+            "location": "alcf"
+          },
+          "args_fuzzy": true
+        },
+        {
+          "tool": "globus_ls",
+          "args_expect": {
+            "path": "/Users/fany/",
+            "location": "local"
+          },
+          "args_fuzzy": true
+        }
+      ],
+      "reports": {
+        "hop": "all",
+        "select": "count:entries",
+        "mode": "all"
+      },
+      "note": "Fan-in, not a chain: two independent calls plus a comparison. Counts are computed from the recorded responses, so this also catches a model that counts a listing the harness truncated. The second path was 'the root of what my laptop publishes' until 2026-10-22, when Opus 5 correctly pointed out that the root is a single-entry passthrough (/ -> Users -> fany) and answered 19 rather than 1. The task was ambiguous, not the model."
+    }
+  ]
+}
