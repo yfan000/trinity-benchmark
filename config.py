@@ -24,7 +24,28 @@ for _cand in (Path(__file__).resolve().parent, *Path(__file__).resolve().parents
 
 _DEFAULT_SOPHIA_URL = "https://inference-api.alcf.anl.gov/resource_server/sophia/vllm/v1"
 SOPHIA_URL = os.getenv("VLLM_ENDPOINT", _DEFAULT_SOPHIA_URL)
-ALCF_TOKEN = os.getenv("ALCF_INFERENCE_TOKEN", "")
+_STATIC_ALCF_TOKEN = os.getenv("ALCF_INFERENCE_TOKEN", "")
+
+
+def alcf_token() -> str:
+    """A FRESH inference token per call, minted by alcf-tokens; the .env value is a fallback.
+
+    `ALCF_INFERENCE_TOKEN` in .env is a snapshot that goes stale. On 2026-10-22 the stored
+    value returned `401 {"code": "unauthorized", "message": "Token is either not active or
+    invalid"}` while `get_access_token(ServiceName.inference)` returned a working token for
+    the same account on the same request -- so five of thirteen models looked unreachable
+    when only the constant was dead. alcf-tokens handles the refresh, which is the whole
+    point of it; freezing its output at import throws that away.
+    """
+    try:
+        from alcf_tokens.auth import get_access_token, ServiceName
+        return get_access_token(ServiceName.inference) or _STATIC_ALCF_TOKEN
+    except Exception:
+        return _STATIC_ALCF_TOKEN
+
+
+# Back-compat for anything still reading the constant. Prefer alcf_token().
+ALCF_TOKEN = _STATIC_ALCF_TOKEN
 
 # Argo — ANL's gateway to closed-source commercial models (OpenAI/Anthropic/Google).
 # OpenAI-compatible chat/completions, same SSE streaming shape as Sophia's vLLM endpoint.

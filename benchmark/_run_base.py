@@ -229,9 +229,9 @@ def check_registries() -> list[str]:
 
 def endpoint(kind: str) -> tuple[str, dict]:
     if kind == "sophia":
-        return config.SOPHIA_URL, {"Authorization": f"Bearer {config.ALCF_TOKEN}"}
+        return config.SOPHIA_URL, {"Authorization": f"Bearer {config.alcf_token()}"}
     if kind == "minerva":
-        return config.MINERVA_URL, {"Authorization": f"Bearer {config.ALCF_TOKEN}"}
+        return config.MINERVA_URL, {"Authorization": f"Bearer {config.alcf_token()}"}
     # Argo took the username in the body here and in a Bearer header everywhere else; all
     # three forms were verified against the live endpoint to return 200, so this now sends
     # both from one definition rather than leaving the two conventions to drift apart.
