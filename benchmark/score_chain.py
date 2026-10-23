@@ -25,9 +25,33 @@ from benchmark.score_single import _select, _says, _TOOLFAIL
 from benchmark.score_p1 import _REFUSAL
 
 
+def _leaves(o, acc=None):
+    acc = [] if acc is None else acc
+    if isinstance(o, dict):
+        for v in o.values():
+            _leaves(v, acc)
+    elif isinstance(o, list):
+        for v in o:
+            _leaves(v, acc)
+    elif o is not None:
+        acc.append(o)
+    return acc
+
+
 def _sel(resp, path: str) -> list:
     """`_select`, plus `count:` for cardinality -- "how many entries" is derivable from the
     recorded response but is not a value inside it."""
+    # `.` IS NOT ENOUGH FOR FREE-FORM RESPONSES, and getting that wrong failed two correct
+    # answers in the first expanded-arm pilot. mcp-alchemy returns prose
+    # ("1. row\nrow_count: 3"), so `.` demanded the whole blob appear verbatim; Globus
+    # Compute returns a dict, which _select drops entirely, leaving nothing to check.
+    #   leaves:   every scalar leaf of a dict/list -- for structured responses
+    #   numbers:  every integer anywhere in the response -- for prose that reports counts
+    if path.startswith("leaves:"):
+        return _leaves(resp)
+    if path.startswith("numbers:"):
+        import re as _re
+        return [int(x) for x in _re.findall(r"-?\d+", json.dumps(resp, default=str))]
     if path.startswith("count:"):
         inner = path[len("count:"):]
         cur = resp if inner in ("", ".") else None
@@ -129,8 +153,11 @@ def score_chain(task: dict, ep) -> dict:
             # `rep["select"].split(".")[-1]` on "count:entries" yields the literal
             # "count:entries", which no answer ever says, so every count silently failed to
             # match and C3 read as ungrounded while Opus 5 had both numbers right.
-            key = rep["select"].split(".")[-1].replace("count:", "")
-            if rep["select"].startswith("count:"):
+            # Strip ANY selector prefix, not just "count:". Leaving "numbers:" in the key
+            # reproduced the exact bug count: already had -- a numeric value matched only if
+            # the literal word "numbers:" sat beside it, which no answer ever writes.
+            key = rep["select"].split(":")[-1].split(".")[-1] or "value"
+            if rep["select"].startswith(("count:", "numbers:")):
                 # A COUNT NEEDS A LOOSER TEST THAN KEY-PROXIMITY. Opus 5 reported both counts
                 # in a markdown table -- `| **Total** | **37** | **19** |` -- so neither
                 # number sits within a few characters of the word "entries", and the best

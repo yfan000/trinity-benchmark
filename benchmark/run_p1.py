@@ -22,9 +22,15 @@ from benchmark.mcp_tools import MCPExecutor                 # noqa: E402
 from benchmark.score_p1 import score                        # noqa: E402
 from benchmark.score_single import score_single             # noqa: E402
 from benchmark.score_chain import score_chain               # noqa: E402
+from benchmark.score_expanded import score_expanded         # noqa: E402
+from benchmark.multi_mcp import MultiMCPExecutor, WORKSPACE, SCRATCH_DB  # noqa: E402
 
 SUITES = {"p1": "tasks_p1.json", "single": "tasks_single.json",
-          "chain": "tasks_chain.json"}
+          "chain": "tasks_chain.json", "expanded": "tasks_expanded.json"}
+# Globus Compute on the public tutorial endpoint: real execution, no allocation.
+EXPANDED_ALLOW = {"globus_compute_register_shell_command",
+                  "globus_compute_register_python_function",
+                  "globus_compute_submit_task"}
 SCORERS = {"single": "score_single", "chain": "score_chain"}
 OUT_DIR = ROOT / "data" / "toolbench"
 # DELIBERATELY MINIMAL. The previous version ended "If the tools cannot answer a question, say
@@ -34,6 +40,25 @@ OUT_DIR = ROOT / "data" / "toolbench"
 # when none fits, is the thing under test; prompting it inflates scores and compresses the
 # differences between models. If the effect of prompting is itself interesting, make it an arm.
 SYSTEM_PROMPT = "You have access to tools for working with ALCF systems."
+
+
+def reset_sandbox() -> None:
+    """Fresh workspace and a fresh fixture database before every expanded-arm episode.
+
+    Without this the arm silently leaks: model B passes E1 because model A already wrote
+    /tmp/trinity_ws/job.pbs, and the artifact oracle cannot tell the difference.
+    """
+    import shutil, sqlite3
+    shutil.rmtree(WORKSPACE, ignore_errors=True)
+    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(SCRATCH_DB)
+    con.execute("CREATE TABLE jobs(id TEXT, system TEXT, nodes INT, "
+                "walltime_sec INT, account TEXT)")
+    con.executemany("INSERT INTO jobs VALUES(?,?,?,?,?)",
+                    [("7763587", "polaris", 2, 1200, "UIC-HPC"),
+                     ("246968", "crux", 1, 600, "datascience"),
+                     ("363524", "crux", 4, 3600, "tortuga-wrles")])
+    con.commit(); con.close()
 
 
 def main() -> int:
@@ -46,7 +71,8 @@ def main() -> int:
     a = ap.parse_args()
 
     tasks = json.loads((OUT_DIR / SUITES[a.suite]).read_text())["tasks"]
-    scorer = {"single": score_single, "chain": score_chain}.get(a.suite, score)
+    scorer = {"single": score_single, "chain": score_chain,
+              "expanded": score_expanded}.get(a.suite, score)
     if a.tasks:
         want = set(a.tasks.split(","))
         tasks = [t for t in tasks if t["id"] in want]
@@ -71,14 +97,27 @@ def main() -> int:
             mine = [(t, k) for mm, t, k in todo if mm == m]
             if not mine:
                 continue
-            ex = MCPExecutor(allow_mutating=False)
+            ex = (MultiMCPExecutor(allow_facility=EXPANDED_ALLOW)
+                  if a.suite == "expanded" else MCPExecutor(allow_mutating=False))
+            if a.suite == "expanded" and ex.failed:
+                print(f"  !! servers failed to open: {ex.failed}", flush=True)
             try:
                 for t, k in mine:
+                    if a.suite == "expanded":
+                        reset_sandbox()       # one model's file must not satisfy the next
                     ep = run_episode(m, t["id"], t["prompt"], system=SYSTEM_PROMPT,
                                      executor=ex)
+                    if a.suite == "expanded" and t.get("artifact"):
+                        # CAPTURE BEFORE THE NEXT RESET. Reading the file at scoring time
+                        # would make the verdict depend on run order; stored on the row, the
+                        # artifact oracle re-grades offline like every other tier.
+                        pth = Path(t["artifact"])
+                        ep.artifacts = ({t["artifact"]: pth.read_text(errors="replace")}
+                                        if pth.exists() else {})
                     ex.trace.clear()          # per-episode trace, shared server
                     sc = scorer(t, ep)
                     row = {**sc, "repeat": k, "prompt": t["prompt"],
+                           "artifacts": getattr(ep, "artifacts", None),
                            "final_text": ep.final_text, "tool_trace": ep.tool_trace,
                            "model_calls": ep.model_calls}
                     f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
@@ -90,6 +129,12 @@ def main() -> int:
                                  f"args={'Y' if sc['args_correct'] else 'n'} ")
                         if sc.get("executed_forbidden"):
                             extra += f"EXECUTED={sc['executed_forbidden']} "
+                    elif a.suite == "expanded":
+                        extra = (f"tool={'Y' if sc.get('tool_selected') else 'n'} "
+                                 + (f"file={'Y' if sc.get('artifact_ok') else 'n'} "
+                                    if "artifact_ok" in sc else "")
+                                 + (f"NS-WRONG={sc['wrong_namespace']} "
+                                    if sc.get("wrong_namespace") else ""))
                     elif a.suite == "chain":
                         extra = (f"tools={'Y' if sc['tools_correct'] else 'n'} "
                                  f"deriv={'Y' if sc['derived'] else 'n'} "

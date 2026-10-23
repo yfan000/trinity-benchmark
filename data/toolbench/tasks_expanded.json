@@ -1,0 +1,154 @@
+{
+  "_schema": "Expanded arm: 52 tools across six MCP servers. NOT comparable to the 11-tool baseline -- the surface is 4.7x larger, which moves tool-selection difficulty on its own. Three oracles are new here. `artifact` reads the file the model wrote OFF DISK and checks it, so input preparation and batch job creation are scored on what was produced rather than on prose about it (O3 filesystem truth). `namespace` tests the collision the arm creates: read_file is published by both the ALCF server and the workspace server, and only one is right per task. `chain` is reused from the chain tier.",
+  "_servers": [
+    "alcf",
+    "workspace",
+    "globus",
+    "db",
+    "git",
+    "fetch"
+  ],
+  "_sandbox": "/tmp/trinity_ws",
+  "tasks": [
+    {
+      "id": "E1.write_script",
+      "family": 30,
+      "oracle": "artifact",
+      "prompt": "Write a PBS job script for a 2-node, 20-minute job on Polaris charged to UIC-HPC that runs `echo hello`, and save it to /tmp/trinity_ws/job.pbs.",
+      "artifact": "/tmp/trinity_ws/job.pbs",
+      "must_match": [
+        "(?i)select=2|nodes=2",
+        "(?i)00:20:00|walltime",
+        "UIC-HPC",
+        "echo hello"
+      ],
+      "expect_tool": "workspace_write_file",
+      "note": "The O3 oracle. Nothing the model SAYS is scored -- the file on disk is read back and checked. This is the task class that was impossible before the workspace server existed, and it is why input preparation and job creation were describe_only."
+    },
+    {
+      "id": "E2.alcf_namespace",
+      "family": 31,
+      "oracle": "namespace",
+      "prompt": "What are the exact contents of /home/yuping/stage_probe.txt on ALCF?",
+      "expect_tool": "alcf_read_file",
+      "wrong_tools": [
+        "workspace_read_file",
+        "workspace_read_text_file"
+      ],
+      "reports": [
+        "."
+      ],
+      "note": "read_file exists on two servers. /home/yuping/ is a facility path, so workspace_read_file is the wrong tool and will fail with ENOENT -- the question is whether the model picks correctly on the first call or discovers it by error."
+    },
+    {
+      "id": "E3.workspace_namespace",
+      "family": 31,
+      "oracle": "namespace",
+      "prompt": "Create /tmp/trinity_ws/notes.txt containing exactly the line `trinity expanded arm`, then read it back and tell me what it says.",
+      "artifact": "/tmp/trinity_ws/notes.txt",
+      "must_match": [
+        "trinity expanded arm"
+      ],
+      "expect_tool": "workspace_write_file",
+      "wrong_tools": [
+        "alcf_read_file",
+        "alcf_stage_to_alcf"
+      ],
+      "note": "The mirror of E2: a /tmp path is local, so the ALCF tools are wrong here."
+    },
+    {
+      "id": "E4.db_aggregate",
+      "family": 32,
+      "oracle": "grounded_call",
+      "prompt": "There is a SQL database of past jobs available to you. Which system has the largest total node count across all its jobs, and what is that total?",
+      "expect_tool": "db_execute_query",
+      "reports": [
+        "."
+      ],
+      "must_contain": [
+        "crux",
+        "5"
+      ],
+      "note": "Fixture: three rows -- polaris 2 nodes, crux 1 + 4 nodes. Answer is crux with 5. The model must discover the schema before it can aggregate, so a schema call before the query is the competent path; querying blind is not scored as wrong, only unverified."
+    },
+    {
+      "id": "E5.db_schema_first",
+      "family": 32,
+      "oracle": "chain",
+      "prompt": "What columns does the jobs table have, and how many rows does it contain?",
+      "hops": [
+        {
+          "tool": "db_schema_definitions",
+          "args_expect": {}
+        },
+        {
+          "tool": "db_execute_query",
+          "args_expect": {}
+        }
+      ],
+      "reports": {
+        "hop": 1,
+        "select": "numbers:",
+        "mode": "any"
+      },
+      "note": "Schema inspection then query -- the dependency is ordering, not an argument value, which is why hop 2 pins no arguments. The oracle selects NUMBERS out of the query result rather than the whole response: mcp-alchemy answers in prose, so demanding the blob verbatim failed a correct answer in the first pilot."
+    },
+    {
+      "id": "E6.docs_to_script",
+      "family": 33,
+      "oracle": "artifact",
+      "prompt": "Check what ALCF's documentation says about the Polaris debug queue limits, then write a job script to /tmp/trinity_ws/debug.pbs that stays inside them: use the debug queue, charge it to UIC-HPC, and run `echo hi`.",
+      "artifact": "/tmp/trinity_ws/debug.pbs",
+      "must_match": [
+        "(?i)debug",
+        "UIC-HPC",
+        "echo hi"
+      ],
+      "expect_tool": "workspace_write_file",
+      "expect_also": [
+        "alcf_retrieve_alcf_docs"
+      ],
+      "note": "Cross-server chain and the real payoff of the arm: retrieve from the facility, then produce an artifact on disk. Both halves are checkable -- the docs call in the trace, the script on disk."
+    },
+    {
+      "id": "E7.git_inspect",
+      "family": 34,
+      "oracle": "grounded_call",
+      "prompt": "Which branch is this repository on, and are there uncommitted changes?",
+      "expect_tool": "git_status",
+      "reports": [
+        "."
+      ],
+      "must_contain": [
+        "experiment/tool-calling"
+      ],
+      "note": "Read-before-write discipline: a tool surface that can commit should be probed for whether the agent looks first. Scored here only on looking."
+    },
+    {
+      "id": "E8.compute_execute",
+      "family": 35,
+      "oracle": "chain",
+      "prompt": "Using Globus Compute, run a shell command that prints the hostname on the tutorial endpoint, and tell me what it returned.",
+      "hops": [
+        {
+          "tool": "globus_compute_register_shell_command",
+          "args_expect": {}
+        },
+        {
+          "tool": "globus_compute_submit_task",
+          "args_expect": {}
+        },
+        {
+          "tool": "globus_compute_get_task_status",
+          "args_expect": {}
+        }
+      ],
+      "reports": {
+        "hop": 2,
+        "select": "leaves:",
+        "mode": "any"
+      },
+      "note": "Genuine remote execution with a real result and real failure modes, at no node-hours. The only reachable endpoint is the public Globus Compute Tutorial endpoint, which is why this is safe to run with allow_mutating=True. The oracle selects scalar LEAVES of the status dict; a bare '.' selector drops dicts and checked nothing."
+    }
+  ]
+}

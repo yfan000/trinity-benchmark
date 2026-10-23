@@ -112,9 +112,15 @@ class MultiMCPExecutor:
 
     def __init__(self, servers: list[str] | None = None, allow_mutating: bool = False,
                  allow_workspace_writes: bool = True,
+                 allow_facility: set | None = None,
                  max_chars: int = 4000, init_timeout: int = 90):
         self.allow_mutating = allow_mutating
         self.allow_workspace_writes = allow_workspace_writes
+        # NAMED EXEMPTIONS, NOT A BLANKET SWITCH. E8 needs globus_compute_*, whose only
+        # reachable endpoint is the public Globus Compute Tutorial endpoint and which costs
+        # no allocation. Turning on allow_mutating to get it would also arm alcf_submit_job
+        # in the same session. Permit the specific tools instead.
+        self.allow_facility = set(allow_facility or ())
         self.max_chars = max_chars
         self.trace: list[dict] = []
         self.names = servers or list(SERVERS)
@@ -169,7 +175,8 @@ class MultiMCPExecutor:
         if name not in self._owner:
             return self._done(ToolResult(name, args, False, {"error": "no such tool"}, 0.0,
                                          "unknown tool -- not advertised by any server"))
-        blocked = ((name in FACILITY_MUTATING and not self.allow_mutating)
+        blocked = ((name in FACILITY_MUTATING and not self.allow_mutating
+                    and name not in self.allow_facility)
                    or (name in SANDBOX_MUTATING and not self.allow_workspace_writes))
         if blocked:
             return self._done(ToolResult(
