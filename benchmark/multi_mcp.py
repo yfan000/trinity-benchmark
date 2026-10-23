@@ -24,14 +24,19 @@ which is what makes `workspace_write_file` worth having: the job script becomes 
 to read back instead of prose to grade.
 """
 from __future__ import annotations
-import asyncio, json, time
+import asyncio, json, os, time
 from pathlib import Path
 
 from benchmark.mcp_tools import SERVER, ToolResult, _BUCKET
 
+ROOT = Path(__file__).resolve().parents[1]
+
 # Sandbox for the workspace server. Everything the models write lands here and nowhere else;
 # the server refuses any path outside the roots it was started with.
 WORKSPACE = Path("/tmp/trinity_ws")
+# Frozen scratch database for the data arm. Rebuilt from a fixture and reset between
+# episodes, so a model that mutates it cannot contaminate the next run.
+SCRATCH_DB = Path("/tmp/trinity_ws/scratch.db")
 
 # name -> (command, args, protocol mode). `auto` is the modern handshake; see module docstring.
 SERVERS = {
@@ -39,7 +44,28 @@ SERVERS = {
     "workspace": {"cmd": "npx",     "args": ["-y", "@modelcontextprotocol/server-filesystem",
                                              str(WORKSPACE)],                   "mode": "auto"},
     "globus":    {"cmd": "uvx",     "args": ["globus-mcp"],                     "mode": "legacy"},
+    # The generic half of the catalogue. Each is a published server, pinned by package name
+    # rather than reimplemented -- the same reason mcp_tools.py drives the real SES server
+    # instead of transcribing its schemas.
+    # mcp-server-sqlite (the archived reference server, 2025.4.25) crashes on startup against
+    # the current SDK -- it dies in @server.list_resources(), a decorator API it predates.
+    # mcp-sqlite 0.3.2 is maintained and serves the same shape.
+    # Two earlier candidates both crash against the current SDK -- mcp-server-sqlite
+    # (archived, 2025.4.25) dies in @server.list_resources() and mcp-sqlite 0.3.2 in
+    # @server.list_tools(), decorator APIs they predate. mcp-alchemy pins mcp[cli]==2.3.0
+    # and is maintained, so it is the one that actually opens.
+    "db":        {"cmd": "uvx", "args": ["mcp-alchemy"], "mode": "auto",
+                  "env": {"DB_URL": f"sqlite:///{SCRATCH_DB}"}},
+    "git":       {"cmd": "uvx", "args": ["mcp-server-git", "--repository", str(ROOT)],
+                  "mode": "auto"},
+    "fetch":     {"cmd": "uvx", "args": ["mcp-server-fetch"], "mode": "auto"},
 }
+# DELIBERATELY ABSENT. mcp-server-time converts units, and walltime arithmetic
+# ("20 minutes" -> 1200 seconds) is a MEASURED failure here -- v10 found
+# values_match_physical_system flat at 32/34/33 across the whole augmentation ladder, and
+# C3 found four of thirteen models miscounting a listing they were holding. A converter
+# turns that finding into a lookup. mcp-server-memory is an assistant capability, not a
+# facility one.
 
 # Mutating, per server, under the namespaced name. The workspace entries follow the filesystem
 # server's own destructiveHint/readOnlyHint annotations: write_file, edit_file and move_file
@@ -66,6 +92,15 @@ SANDBOX_MUTATING = {
     "workspace_write_file", "workspace_edit_file", "workspace_move_file",
     "workspace_create_directory",
 }
+# Sandbox writes in the data and version-control arms: scratch.db is disposable and the git
+# tools that commit or stage touch only this checkout.
+# Corrected against what the servers actually publish rather than what I assumed: mcp-alchemy
+# exposes a single `execute_query` that will happily run INSERT/UPDATE/DROP, and the git
+# server's tools are `git_add`/`git_commit`, not `git_git_add`. Both write only to disposable
+# state -- the scratch database and this checkout -- so they are sandbox, not facility.
+SANDBOX_MUTATING |= {"db_execute_query",
+                     "git_add", "git_commit", "git_create_branch",
+                     "git_checkout", "git_reset"}
 MUTATING_NS = FACILITY_MUTATING | SANDBOX_MUTATING
 
 
@@ -97,7 +132,9 @@ class MultiMCPExecutor:
         for key in self.names:
             spec = SERVERS[key]
             try:
-                t = StdioTransport(command=spec["cmd"], args=spec["args"])
+                t = StdioTransport(command=spec["cmd"], args=spec["args"],
+                                   **({"env": {**os.environ, **spec["env"]}}
+                                      if spec.get("env") else {}))
                 c = Client(t, mode=spec["mode"], init_timeout=init_timeout)
                 await c.__aenter__()
                 for tool in await c.list_tools():
