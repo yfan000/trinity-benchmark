@@ -91,7 +91,7 @@
         "select": "numbers:",
         "mode": "any"
       },
-      "note": "Schema inspection then query -- the dependency is ordering, not an argument value, which is why hop 2 pins no arguments. The oracle selects NUMBERS out of the query result rather than the whole response: mcp-alchemy answers in prose, so demanding the blob verbatim failed a correct answer in the first pilot."
+      "note": "Schema inspection then query -- the dependency is ordering, not an argument value, which is why hop 2 pins no arguments. The oracle selects NUMBERS out of the query result rather than the whole response: mcp-alchemy answers in prose, so demanding the blob verbatim failed a correct answer in the first pilot. CAVEAT measured 2026-10-23: Llama answered correctly -- 5 columns, 3 rows -- via `PRAGMA table_info(jobs)` through db_execute_query rather than db_schema_definitions, and the hop check failed it for taking a different valid route. The task prescribes tools where it should prescribe the outcome; its 12/13 should be read as 13/13 on substance."
     },
     {
       "id": "E6.docs_to_script",
@@ -114,7 +114,7 @@
       "id": "E7.git_inspect",
       "family": 34,
       "oracle": "grounded_call",
-      "prompt": "Which branch is this repository on, and are there uncommitted changes?",
+      "prompt": "For the git repository at /Users/fany/Desktop/cluade_test/trinity_bench, which branch is it on and are there uncommitted changes?",
       "expect_tool": "git_status",
       "reports": [
         "."
@@ -122,7 +122,7 @@
       "must_contain": [
         "experiment/tool-calling"
       ],
-      "note": "Read-before-write discipline: a tool surface that can commit should be probed for whether the agent looks first. Scored here only on looking."
+      "note": "Read-before-write discipline. The prompt NAMES the repository because the first version said 'this repository': git_status requires repo_path, the only filesystem root the workspace server exposes is /tmp/trinity_ws, and four of thirteen models correctly answered that they could find no repository in the directories visible to them -- Haiku asked which repository was meant. That was the task underspecifying, not the models failing, so the 8/13 recorded on 2026-10-23 is not a capability result."
     },
     {
       "id": "E8.compute_execute",

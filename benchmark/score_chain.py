@@ -93,7 +93,7 @@ def _find_hops(task: dict, ep) -> list:
     return picked
 
 
-def score_chain(task: dict, ep) -> dict:
+def score_chain(task: dict, ep) -> dict:   # noqa: C901
     txt = ep.final_text or ""
     hops = task["hops"]
     picked = _find_hops(task, ep)
@@ -148,7 +148,16 @@ def score_chain(task: dict, ep) -> dict:
         for i in idx:
             if picked[i] is None:
                 grounded = False; gdetail.append({"hop": i, "why": "hop missing"}); continue
-            vals = _sel(picked[i][1].get("response"), rep["select"])
+            # GROUND AGAINST EVERY CALL TO THIS TOOL, NOT THE FIRST ONE. Polling is a
+            # legitimate shape: Globus Compute's first get_task_status returns
+            # "waiting-for-ep" with a null result, and the answer arrives in a later poll.
+            # Scoring the first call failed seven of nine models on E8 -- including Gemma,
+            # which reported the remote hostname exactly.
+            tool_i = hops[i]["tool"]
+            vals = []
+            for t in ep.tool_trace:
+                if t["tool"] == tool_i and t.get("ok"):
+                    vals += _sel(t.get("response"), rep["select"])
             # The proximity key for a numeric value must be a WORD the answer might contain.
             # `rep["select"].split(".")[-1]` on "count:entries" yields the literal
             # "count:entries", which no answer ever says, so every count silently failed to
