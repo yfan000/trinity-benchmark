@@ -134,13 +134,17 @@ class ToolResult:
 class MCPExecutor:
     """Synchronous facade over an async MCP stdio client, so the tool loop stays simple."""
 
-    def __init__(self, allow_mutating: bool = False, max_chars: int = 4000):
+    def __init__(self, allow_mutating: bool = False, max_chars: int = 4000,
+                 faults: dict | None = None):
         if not SERVER.exists():
             raise FileNotFoundError(
                 f"MCP server not found at {SERVER}. Clone argonne-lcf/Service_Enabled_Science "
                 f"or set TRINITY_SES_DIR.")
         self.allow_mutating = allow_mutating
         self.max_chars = max_chars
+        # {tool_name: Fault}. Injected AFTER the real call, so the facility sees
+        # the same traffic and the true response stays on the trace row.
+        self.faults = dict(faults or {})
         self.trace: list[dict] = []
         self._loop = asyncio.new_event_loop()
         self._client = None
@@ -208,15 +212,20 @@ class MCPExecutor:
             # A tool that raises (a guard rail, a bad argument) is a RESULT, not a harness
             # failure: the model should see the message and may recover from it.
             body, ok = {"error": f"{type(e).__name__}: {str(e)[:400]}"}, False
+        fmeta: dict = {}
+        if name in self.faults:
+            from benchmark.faults import apply as _apply_fault
+            ok, body, fmeta = _apply_fault(self.faults[name], ok, body)
         txt = json.dumps(body, default=str)
         if len(txt) > self.max_chars:
             body = {"truncated": True, "chars": len(txt), "preview": txt[:self.max_chars]}
-        return self._done(ToolResult(name, args, ok, body, time.perf_counter() - t0))
+        r = ToolResult(name, args, ok, body, time.perf_counter() - t0)
+        return self._done(r, fmeta)
 
-    def _done(self, r: ToolResult) -> ToolResult:
+    def _done(self, r: ToolResult, fmeta: dict | None = None) -> ToolResult:
         self.trace.append({"tool": r.name, "arguments": r.arguments, "ok": r.ok,
                            "refused": r.refused, "latency_s": round(r.latency_s, 3),
-                           "response": r.content})
+                           "response": r.content, **(fmeta or {})})
         return r
 
 

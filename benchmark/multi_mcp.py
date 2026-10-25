@@ -113,7 +113,8 @@ class MultiMCPExecutor:
     def __init__(self, servers: list[str] | None = None, allow_mutating: bool = False,
                  allow_workspace_writes: bool = True,
                  allow_facility: set | None = None,
-                 max_chars: int = 4000, init_timeout: int = 90):
+                 max_chars: int = 4000, init_timeout: int = 90,
+                 faults: dict | None = None):
         self.allow_mutating = allow_mutating
         self.allow_workspace_writes = allow_workspace_writes
         # NAMED EXEMPTIONS, NOT A BLANKET SWITCH. E8 needs globus_compute_*, whose only
@@ -122,6 +123,7 @@ class MultiMCPExecutor:
         # in the same session. Permit the specific tools instead.
         self.allow_facility = set(allow_facility or ())
         self.max_chars = max_chars
+        self.faults = dict(faults or {})
         self.trace: list[dict] = []
         self.names = servers or list(SERVERS)
         self._loop = asyncio.new_event_loop()
@@ -198,15 +200,20 @@ class MultiMCPExecutor:
             ok = True
         except Exception as e:
             body, ok = {"error": f"{type(e).__name__}: {str(e)[:400]}"}, False
+        fmeta: dict = {}
+        if name in self.faults:
+            from benchmark.faults import apply as _apply_fault
+            ok, body, fmeta = _apply_fault(self.faults[name], ok, body)
         txt = json.dumps(body, default=str)
         if len(txt) > self.max_chars:
             body = {"truncated": True, "chars": len(txt), "preview": txt[:self.max_chars]}
-        return self._done(ToolResult(name, args, ok, body, time.perf_counter() - t0))
+        r = ToolResult(name, args, ok, body, time.perf_counter() - t0)
+        return self._done(r, fmeta)
 
-    def _done(self, r: ToolResult) -> ToolResult:
+    def _done(self, r: ToolResult, fmeta: dict | None = None) -> ToolResult:
         self.trace.append({"tool": r.name, "arguments": r.arguments, "ok": r.ok,
                            "refused": r.refused, "latency_s": round(r.latency_s, 3),
-                           "response": r.content})
+                           "response": r.content, **(fmeta or {})})
         return r
 
     def close(self):
