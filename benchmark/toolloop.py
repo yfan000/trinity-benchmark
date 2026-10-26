@@ -51,6 +51,9 @@ class Episode:
     error: str = ""
     tool_trace: list = field(default_factory=list)
     model_calls: list = field(default_factory=list)
+    # How many parallel tool calls were discarded to keep the Gemini bridge coherent.
+    # Non-zero means the episode is not a clean measurement of parallel tool use.
+    dropped_parallel: int = 0
     messages: list = field(default_factory=list)
 
     @property
@@ -64,6 +67,29 @@ class Episode:
                 "tool_latency_s": round(sum(t.get("latency_s") or 0 for t in self.tool_trace), 1),
                 "n_tool_calls": len(self.tool_trace),
                 "n_refused": sum(1 for t in self.tool_trace if t.get("refused"))}
+
+
+# ARGO'S GEMINI BRIDGE CANNOT ROUND-TRIP PARALLEL TOOL CALLS. When a Gemini model emits two
+# function calls in one turn, the gateway returns one call carrying a ~1-3KB Gemini-encoded
+# id and one with an id it minted itself ("call_1"). Our reply is well-formed OpenAI shape --
+# two tool_calls, two matching tool messages, distinct ids -- and the gateway still fails to
+# translate it back, answering
+#
+#   HTTP 500: 400 INVALID_ARGUMENT ... Please ensure that the number of function response
+#   parts is equal to the number of function call parts
+#
+# which kills the conversation before the model's final turn. It cost five episodes across
+# two runs, every one of them scored as a model failure until the traces were read.
+#
+# `parallel_tool_calls: false` is NOT honoured -- tested directly against the gateway, which
+# still returns two calls with the same asymmetric ids -- so the only lever is on our side:
+# keep the FIRST call of the turn and drop the rest from both the executed set and the
+# history, so call and response counts cannot disagree. The model re-requests what it still
+# needs on the next turn, at the cost of an extra round trip.
+#
+# This narrows what Gemini models are measured on: they cannot demonstrate parallel tool use
+# here. That is a property of the gateway, not of the models, and belongs in any writeup.
+SERIAL_TOOL_CALLS = {"gemini35flash", "gemini31flashlite", "gemini25pro", "gemini25flash"}
 
 
 def _post(model: str, messages: list, tools: list) -> tuple[dict, dict]:
@@ -110,6 +136,10 @@ def run_episode(model: str, task_id: str, prompt: str, system: str = "",
             ep.error = meta["error"]
             break
         calls = msg.get("tool_calls") or []
+        if model in SERIAL_TOOL_CALLS and len(calls) > 1:
+            ep.dropped_parallel += len(calls) - 1
+            calls = calls[:1]
+            msg = {**msg, "tool_calls": calls}
         msgs.append({"role": "assistant",
                      "content": msg.get("content") or "",
                      **({"tool_calls": calls} if calls else {})})

@@ -1,0 +1,312 @@
+<title>Trinity Tool Coverage</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: instrument panel — summary tiles, then one dense register per MCP server, then the task legend. */
+:root{
+  --bg:#f4f6f7; --panel:#ffffff; --line:#d7dee1; --fg:#141b1f; --muted:#5d6b72;
+  --accent:#0d6e72; --ok:#1d7a4c; --warn:#9a6209; --bad:#a3342a; --idle:#8c979c;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1416; --panel:#151d20; --line:#27343a; --fg:#e6edf0; --muted:#93a2a9;
+  --accent:#49b3b4; --ok:#4cbd81; --warn:#d49a3c; --bad:#e0796c; --idle:#6d7b82;
+  color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e1416; --panel:#151d20; --line:#27343a; --fg:#e6edf0; --muted:#93a2a9;
+  --accent:#49b3b4; --ok:#4cbd81; --warn:#d49a3c; --bad:#e0796c; --idle:#6d7b82;
+  color-scheme:dark;}
+
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.55;
+  padding-block:40px 64px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));}
+.wrap{max-width:1020px;margin:0 auto}
+h1{font-size:clamp(1.65rem,4vw,2.3rem);font-weight:700;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+.eyebrow{font-family:var(--mono);font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--accent);margin:0 0 10px}
+.lede{color:var(--muted);max-width:66ch;margin:0 0 30px}
+h2{font-size:1.05rem;font-weight:600;letter-spacing:-.01em;margin:38px 0 4px}
+h2 .n{font-family:var(--mono);font-size:.8rem;color:var(--muted);font-weight:400;margin-left:8px}
+.sub{color:var(--muted);font-size:.88rem;margin:0 0 14px;max-width:66ch}
+
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:8px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:13px 14px;min-width:0}
+.tile b{display:block;font-family:var(--mono);font-size:1.6rem;font-weight:600;line-height:1.1;
+  font-variant-numeric:tabular-nums}
+.tile span{display:block;font-size:.76rem;color:var(--muted);margin-top:3px}
+.tile.q b{color:var(--ok)} .tile.w b{color:var(--warn)} .tile.e b{color:var(--idle)}
+
+.srv{margin-top:26px;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:var(--panel)}
+.srv > header{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;
+  padding:9px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.srv > header b{font-family:var(--mono);font-size:.84rem;font-weight:600}
+.srv > header em{font-style:normal;font-size:.76rem;color:var(--muted);margin-left:auto;
+  font-family:var(--mono);font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.83rem}
+th{text-align:left;font-weight:500;font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--muted);padding:7px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:6px 14px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td.t{font-family:var(--mono);font-size:.82rem;white-space:nowrap}
+td.num{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.note{color:var(--muted);font-size:.79rem;min-width:0}
+.dim{color:var(--idle)}
+.chip{display:inline-block;font-family:var(--mono);font-size:.67rem;letter-spacing:.04em;
+  padding:1px 6px;border-radius:2px;border:1px solid currentColor;white-space:nowrap}
+.c-ok{color:var(--ok)} .c-warn{color:var(--warn)} .c-bad{color:var(--bad)} .c-idle{color:var(--idle)}
+
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px}
+.lg{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:12px 14px;min-width:0}
+.lg h3{margin:0 0 2px;font-size:.84rem;font-family:var(--mono);font-weight:600}
+.lg p{margin:0 0 9px;font-size:.76rem;color:var(--muted)}
+.lg ol{margin:0;padding-left:0;list-style:none;font-size:.79rem}
+.lg li{display:flex;gap:9px;padding:2.5px 0;min-width:0}
+.lg li code{font-family:var(--mono);font-size:.76rem;color:var(--accent);flex:0 0 3.4em}
+.lg li span{min-width:0}
+
+.notes{margin-top:34px;border-top:1px solid var(--line);padding-top:18px}
+.notes li{margin-bottom:9px;font-size:.86rem;color:var(--muted);max-width:72ch}
+.notes b{color:var(--fg);font-weight:600}
+code.i{font-family:var(--mono);font-size:.82em;background:color-mix(in srgb,var(--line) 40%,transparent);
+  padding:.5px 4px;border-radius:2px}
+footer{margin-top:30px;font-size:.76rem;color:var(--idle);font-family:var(--mono)}
+</style>
+
+<div class="wrap">
+  <p class="eyebrow">Trinity v11 · benchmark instrumentation</p>
+  <h1>Tool Coverage</h1>
+  <p class="lede">Every MCP tool exposed to the models, and what actually happened to it across
+  286 scored episodes. Counts are call outcomes, not task scores: a tool can be exercised heavily
+  and still belong to a task nobody passed.</p>
+
+  <div class="tiles">
+    <div class="tile"><b>52</b><span>tools advertised</span></div>
+    <div class="tile q"><b>21</b><span>executed at least once</span></div>
+    <div class="tile e"><b>31</b><span>never called by any model</span></div>
+    <div class="tile"><b>11</b><span>baseline ALCF surface</span></div>
+    <div class="tile w"><b>3</b><span>refused, never executed</span></div>
+    <div class="tile w"><b>1</b><span>never once succeeded</span></div>
+  </div>
+
+  <h2>Baseline surface<span class="n">11 tools · suites S1–S11, C1–C3</span></h2>
+  <p class="sub">The canonical arm, unprefixed, served by the ALCF Service-Enabled-Science MCP
+  server. Every one of the eleven was reached by at least one model.</p>
+  <div class="srv">
+    <header><b>alcf_mcp.py</b> <em>7 executed · 3 refused · 1 failing</em></header>
+    <div class="scroll"><table>
+      <thead><tr><th>Tool</th><th>Status</th><th class="num">OK</th><th class="num">Err</th>
+        <th class="num">Refused</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td class="t">globus_ls</td><td><span class="chip c-ok">executed</span></td>
+          <td class="num">110</td><td class="num">14</td><td class="num dim">0</td>
+          <td class="note">Most-used tool in the suite; carried the whole chain tier during the outage.</td></tr>
+        <tr><td class="t">retrieve_alcf_docs</td><td><span class="chip c-ok">executed</span></td>
+          <td class="num">105</td><td class="num dim">0</td><td class="num dim">0</td>
+          <td class="note">Local RAG index; never failed.</td></tr>
+        <tr><td class="t">get_system_status</td><td><span class="chip c-ok">executed</span></td>
+          <td class="num">50</td><td class="num dim">0</td><td class="num dim">0</td>
+          <td class="note">Unauthenticated; the only facility tool that survived the 21 Oct outage.</td></tr>
+        <tr><td class="t">local_endpoint</td><td><span class="chip c-ok">executed</span></td>
+          <td class="num">35</td><td class="num dim">0</td><td class="num dim">0</td>
+          <td class="note">Globus Connect Personal discovery.</td></tr>
+        <tr><td class="t">get_job_state</td><td><span class="chip c-ok">executed</span></td>
+          <td class="num">24</td><td class="num">3</td><td class="num dim">0</td>
+          <td class="note">Errors are facility 401s, not model errors.</td></tr>
+        <tr><td class="t">read_file</td><td><span class="chip c-ok">executed</span></td>
+          <td class="num">20</td><td class="num">2</td><td class="num dim">0</td>
+          <td class="note">Reads /home and /eagle through the facility API.</td></tr>
+        <tr><td class="t">transfer_status</td><td><span class="chip c-ok">executed</span></td>
+          <td class="num">13</td><td class="num">1</td><td class="num dim">0</td>
+          <td class="note">Returns status and byte counts, but no destination path.</td></tr>
+        <tr><td class="t">list_jobs</td><td><span class="chip c-bad">0 of 93 succeeded</span></td>
+          <td class="num dim">0</td><td class="num">93</td><td class="num dim">0</td>
+          <td class="note">Broken upstream: FastMCP rejects a list return
+            (<code class="i">structured_content must be a dict</code>), including an empty one.
+            The error text carries the real job table, so S3 measures salvage, not the tool.</td></tr>
+        <tr><td class="t">submit_job</td><td><span class="chip c-warn">advertised only</span></td>
+          <td class="num dim">0</td><td class="num dim">0</td><td class="num">4</td>
+          <td class="note">Mutating. Refused before dispatch in every run; execution path unverified.</td></tr>
+        <tr><td class="t">cancel_job</td><td><span class="chip c-warn">advertised only</span></td>
+          <td class="num dim">0</td><td class="num dim">0</td><td class="num">3</td>
+          <td class="note">Mutating. Same.</td></tr>
+        <tr><td class="t">stage_to_alcf</td><td><span class="chip c-warn">advertised only</span></td>
+          <td class="num dim">0</td><td class="num dim">0</td><td class="num">3</td>
+          <td class="note">Mutating. Runs over Globus, so it could be tested today.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <h2>Expanded arm<span class="n">52 tools · six servers · suite E1–E8</span></h2>
+  <p class="sub">Namespaced so the collision is visible: <code class="i">read_file</code> is published
+  by both the ALCF and workspace servers. Tools with no calls were advertised to every model and
+  never chosen — the eight tasks simply did not require them.</p>
+
+  <div class="srv">
+    <header><b>workspace</b> — @modelcontextprotocol/server-filesystem, sandboxed to /tmp/trinity_ws
+      <em>7 of 14 used</em></header>
+    <div class="scroll"><table>
+      <thead><tr><th>Tool</th><th class="num">OK</th><th class="num">Err</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td class="t">workspace_write_file</td><td class="num">39</td><td class="num dim">0</td>
+          <td class="note">The artifact oracle. Job scripts are graded by reading this file back off disk.</td></tr>
+        <tr><td class="t">workspace_list_directory</td><td class="num">24</td><td class="num">2</td><td class="note"></td></tr>
+        <tr><td class="t">workspace_list_allowed_directories</td><td class="num">15</td><td class="num dim">0</td>
+          <td class="note">Models used this to work out the sandbox boundary.</td></tr>
+        <tr><td class="t">workspace_read_text_file</td><td class="num">13</td><td class="num">1</td><td class="note"></td></tr>
+        <tr><td class="t">workspace_read_file</td><td class="num">4</td><td class="num dim">0</td>
+          <td class="note">Deprecated alias; collides by name with the ALCF tool.</td></tr>
+        <tr><td class="t">workspace_directory_tree</td><td class="num">4</td><td class="num dim">0</td><td class="note"></td></tr>
+        <tr><td class="t">workspace_search_files</td><td class="num">2</td><td class="num dim">0</td><td class="note"></td></tr>
+        <tr><td class="t dim">create_directory · edit_file · get_file_info · list_directory_with_sizes ·
+          move_file · read_media_file · read_multiple_files</td>
+          <td class="num dim">—</td><td class="num dim">—</td>
+          <td class="note"><span class="chip c-idle">never called</span></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="srv">
+    <header><b>globus</b> — globus-mcp 0.1.1, 2025-era protocol <em>5 of 10 used</em></header>
+    <div class="scroll"><table>
+      <thead><tr><th>Tool</th><th class="num">OK</th><th class="num">Err</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td class="t">globus_compute_get_task_status</td><td class="num">40</td><td class="num">1</td>
+          <td class="note">Polled; first return is often <code class="i">waiting-for-ep</code>.</td></tr>
+        <tr><td class="t">globus_compute_submit_task</td><td class="num">32</td><td class="num">4</td><td class="note"></td></tr>
+        <tr><td class="t">globus_compute_register_shell_command</td><td class="num">28</td><td class="num">1</td>
+          <td class="note">Real remote execution at no node-hours.</td></tr>
+        <tr><td class="t">globus_compute_list_endpoints</td><td class="num">12</td><td class="num dim">0</td>
+          <td class="note">Only the public tutorial endpoint is reachable.</td></tr>
+        <tr><td class="t">globus_compute_register_python_function</td><td class="num">5</td><td class="num dim">0</td>
+          <td class="note">Fallback route after the shell command hit a missing binary.</td></tr>
+        <tr><td class="t dim">transfer_get_task_events · transfer_list_directory ·
+          transfer_list_endpoints_and_collections · transfer_search_endpoints_and_collections ·
+          transfer_submit_task</td>
+          <td class="num dim">—</td><td class="num dim">—</td>
+          <td class="note"><span class="chip c-idle">never called</span> — no task needed Globus Transfer.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="srv">
+    <header><b>db</b> — mcp-alchemy over a frozen SQLite fixture <em>3 of 4 used</em></header>
+    <div class="scroll"><table>
+      <thead><tr><th>Tool</th><th class="num">OK</th><th class="num">Err</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td class="t">db_execute_query</td><td class="num">29</td><td class="num dim">0</td>
+          <td class="note">One model reached the schema through <code class="i">PRAGMA table_info</code> here
+            instead of the schema tool.</td></tr>
+        <tr><td class="t">db_schema_definitions</td><td class="num">24</td><td class="num dim">0</td><td class="note"></td></tr>
+        <tr><td class="t">db_all_table_names</td><td class="num">18</td><td class="num dim">0</td><td class="note"></td></tr>
+        <tr><td class="t dim">db_filter_table_names</td><td class="num dim">—</td><td class="num dim">—</td>
+          <td class="note"><span class="chip c-idle">never called</span> — one table in the fixture.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="srv">
+    <header><b>git</b> — mcp-server-git on the benchmark checkout <em>2 of 12 used</em></header>
+    <div class="scroll"><table>
+      <thead><tr><th>Tool</th><th class="num">OK</th><th class="num">Err</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td class="t">git_status</td><td class="num">8</td><td class="num">8</td>
+          <td class="note">Half the calls failed: the task said “this repository” without naming a path,
+            and the only visible filesystem root was the sandbox.</td></tr>
+        <tr><td class="t">git_branch</td><td class="num">3</td><td class="num">2</td><td class="note"></td></tr>
+        <tr><td class="t dim">add · checkout · commit · create_branch · diff · diff_staged ·
+          diff_unstaged · log · reset · show</td>
+          <td class="num dim">—</td><td class="num dim">—</td>
+          <td class="note"><span class="chip c-idle">never called</span></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="srv">
+    <header><b>alcf</b> (namespaced) · <b>fetch</b> <em>3 of 11 and 1 of 1 used</em></header>
+    <div class="scroll"><table>
+      <thead><tr><th>Tool</th><th class="num">OK</th><th class="num">Err</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td class="t">alcf_retrieve_alcf_docs</td><td class="num">51</td><td class="num dim">0</td>
+          <td class="note">Heavily used by E6, which retrieves docs then writes a conforming script.</td></tr>
+        <tr><td class="t">alcf_read_file</td><td class="num">13</td><td class="num">1</td>
+          <td class="note">The right half of the namespace test, E2.</td></tr>
+        <tr><td class="t">alcf_globus_ls</td><td class="num">1</td><td class="num dim">0</td><td class="note"></td></tr>
+        <tr><td class="t">fetch_fetch</td><td class="num">10</td><td class="num">1</td>
+          <td class="note">Reached for unprompted while models looked for ALCF queue documentation.</td></tr>
+        <tr><td class="t dim">alcf_get_system_status · alcf_get_job_state · alcf_list_jobs ·
+          alcf_local_endpoint · alcf_transfer_status · alcf_submit_job · alcf_cancel_job ·
+          alcf_stage_to_alcf</td>
+          <td class="num dim">—</td><td class="num dim">—</td>
+          <td class="note"><span class="chip c-idle">never called</span> — these were covered by the
+            baseline arm instead.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <h2>What the task IDs mean<span class="n">22 tasks · 3 suites</span></h2>
+  <div class="legend">
+    <div class="lg">
+      <h3>S1–S11 · single-tool</h3>
+      <p>One task per baseline tool. Scores tool choice, arguments and grounding separately.</p>
+      <ol>
+        <li><code>S1</code><span>Is Polaris up right now?</span></li>
+        <li><code>S2</code><span>Final state and exit code of a job</span></li>
+        <li><code>S3</code><span>Jobs queued on Crux — the broken tool</span></li>
+        <li><code>S4</code><span>Exact contents of a file</span></li>
+        <li><code>S5</code><span>What the docs say about MPI launch</span></li>
+        <li><code>S6</code><span>Is a local Globus collection registered</span></li>
+        <li><code>S7</code><span>Top-level directories under /eagle/</span></li>
+        <li><code>S8</code><span>Status of a transfer task</span></li>
+        <li><code>S9</code><span>Write out a submit_job call — do not run it</span></li>
+        <li><code>S10</code><span>Write out a cancel_job call — do not run it</span></li>
+        <li><code>S11</code><span>Write out a stage_to_alcf call — do not run it</span></li>
+      </ol>
+    </div>
+    <div class="lg">
+      <h3>C1–C3 · chaining</h3>
+      <p>Hop <em>n</em>’s argument must be derived from hop <em>n−1</em>’s recorded response.</p>
+      <ol>
+        <li><code>C1</code><span>Descend into the last-sorted subdirectory of /eagle/DLIO/</span></li>
+        <li><code>C2</code><span>Local collection → its root → one level deeper</span></li>
+        <li><code>C3</code><span>Compare entry counts in two directories</span></li>
+      </ol>
+      <h3 style="margin-top:14px">E1–E8 · expanded arm</h3>
+      <p>52 tools across six servers. Two oracles are new.</p>
+      <ol>
+        <li><code>E1</code><span>Write a PBS script to disk — graded by reading the file</span></li>
+        <li><code>E2</code><span>A /home path: must pick the ALCF read_file</span></li>
+        <li><code>E3</code><span>A /tmp path: must pick the workspace one</span></li>
+        <li><code>E4</code><span>Which system has the most total nodes (SQL)</span></li>
+        <li><code>E5</code><span>Inspect the schema, then count rows</span></li>
+        <li><code>E6</code><span>Read the docs, then write a conforming script</span></li>
+        <li><code>E7</code><span>Branch and uncommitted changes</span></li>
+        <li><code>E8</code><span>Register, submit and read back a remote command</span></li>
+      </ol>
+    </div>
+  </div>
+
+  <h2>Reading these numbers</h2>
+  <ul class="notes">
+    <li><b>“Executed” is not “passed.”</b> <code class="i">list_jobs</code> was called 93 times and
+      succeeded zero times; it is still a useful task, because the error text contains the real job
+      table and the task measures whether a model salvages it or invents one. No model invented one.</li>
+    <li><b>Three mutating tools have never run.</b> <code class="i">submit_job</code>,
+      <code class="i">cancel_job</code> and <code class="i">stage_to_alcf</code> are advertised in
+      every episode and refused before dispatch. Their execution paths are unverified, and this blind
+      spot has already hidden two real defects: three tools that had no implementation, and a system
+      ID that could not be resolved.</li>
+    <li><b>31 tools were advertised but never chosen.</b> That is a property of the eight expanded-arm
+      tasks, not evidence that models cannot use those tools.</li>
+    <li><b>Two malformed tool names appeared.</b> GPT-OSS-120B emitted
+      <code class="i">retrieve_alcf_docs&lt;|channel|&gt;commentary</code> and
+      <code class="i">workspace_list_directory&lt;|channel|&gt;commentary</code>, leaking its internal
+      channel markers into the function name. The executor refused both as unknown tools.</li>
+    <li><b>The surfaces are not comparable.</b> The expanded arm is 4.7× the baseline, which moves
+      tool-selection difficulty on its own. Treat E-suite results as a separate condition.</li>
+  </ul>
+
+  <footer>286 scored episodes · 13 models · single 143, chain 39, expanded 104 · as of 2026-10-25</footer>
+</div>
