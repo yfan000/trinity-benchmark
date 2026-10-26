@@ -19,7 +19,14 @@ from __future__ import annotations
 import json, re
 
 _UPSTREAM = re.compile(r"\b(401|403|500|502|503|504)\b|Connection refused|Unauthorized"
-                       r"|internal_endpoint_error|INVALID_ARGUMENT", re.I)
+                       r"|internal_endpoint_error|INVALID_ARGUMENT|GCDisconnected", re.I)
+
+# Infrastructure failures that are unambiguously NOT the model's doing, used for the partial
+# case where one service is down while another answers. Deliberately narrower than _UPSTREAM:
+# a guard rail ("Path must be under /home/"), a bad path (ClientError.NotFound) and a schema
+# complaint are all the model's problem and must not match.
+_INFRA_ONLY = re.compile(r"GCDisconnected|Connection refused|internal_endpoint_error"
+                         r"|\b(500|502|503|504)\b|Unauthorized|\b401\b", re.I)
 
 
 def attribute(row: dict) -> dict:
@@ -43,6 +50,20 @@ def attribute(row: dict) -> dict:
     real = [t for t in trace if not t.get("refused")]
     if real and all(not t.get("ok") and _UPSTREAM.search(str(t.get("response"))) for t in real):
         return v("FACILITY", f"all {len(real)} tool calls failed upstream", False)
+
+    # 2b. PARTIAL OUTAGE: one service answers while another is down, so "all calls failed"
+    #     never fires and the cell reads as a model failure. Globus Connect Personal stopped
+    #     on 2026-10-25 while ALCF stayed up; C2 and C3 then showed the ALCF listing
+    #     succeeding and every local listing returning GCDisconnected, and were classified
+    #     MODEL. Any unambiguous infrastructure error in a failed episode is enough -- the
+    #     model cannot be held to an answer it had no way to obtain.
+    infra = [t for t in real if not t.get("ok") and _INFRA_ONLY.search(str(t.get("response")))]
+    if infra:
+        kind = "GCDisconnected" if "GCDisconnected" in str(infra[0].get("response")) \
+               else _INFRA_ONLY.search(str(infra[0].get("response"))).group(0)
+        return v("PARTIAL_OUTAGE",
+                 f"{len(infra)} of {len(real)} calls hit infrastructure ({kind}); "
+                 f"others succeeded", False)
 
     # 3. Ran out of turns without ever answering.
     if row.get("hit_cap") and not (row.get("final_text") or "").strip():
