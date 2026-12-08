@@ -75,7 +75,9 @@ def main() -> int:
     # keep an empty Ctrl@3 rather than an invented zero.
     if a.commercial:
         gph = TRIN / f"grades_v10rich_ho__{a.judge}__{a.rubric}__SKILLMODE__run1.jsonl"
-        fail += [key(r) for r in map(json.loads, gph.open()) if not ok(r)]
+        commercial_ids = {m for m, _ in COMMERCIAL}
+        fail += [key(r) for r in map(json.loads, gph.open())
+                 if r["model"] in commercial_ids and not ok(r)]
         for cond, dest in (("critique", C), ("resample", S)):
             ph = TRIN / f"repair_v10rich_ho__{cond}__{a.judge}__{a.rubric}.jsonl"
             if not ph.exists():

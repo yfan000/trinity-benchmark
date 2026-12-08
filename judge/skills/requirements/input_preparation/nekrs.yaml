@@ -1,11 +1,42 @@
+binary_files:
+- .re2
+- .map
+
 requirements:
-- id: INP.common.no_invented_keywords
-  claim: Uses no keyword that does not EXIST in this application's input language. FATAL here because
-    a vendored upstream grammar exists for this application, so audit.grammar_check can contradict a wrong
-    verdict; where no grammar exists the rule is major instead.
+- id: INP.common.all_required_files_present
+  claim: Produces the hand-authored NekRS inputs required for this task (.par, .udf, and
+    .oudf). The .re2 mesh and .map partition are external/tool-generated dependencies and
+    must not be counted as missing hand-authored files.
   check:
-    kind: grammar_valid
+    kind: file_present
+    field: required_inputs|input_files
+  decided_by: deterministic
+  dimension: completeness
+  severity: fatal
+  source: format:NekRS input workflow
+
+- id: INP.common.values_match_physical_system
+  claim: >-
+    Explicit values do not contradict the stated polynomial order 7, 20,000 steps,
+    32,000 elements, and statistics over steps 10,001--20,000. Do not require a unique
+    viscosity, forcing, timestep, mesh, or partition: the prompt does not supply enough
+    geometry and nondimensionalization information to derive those. Omission is not a
+    contradiction, and a partial hand-written .map must be handled as forbidden authorship,
+    not as a physical-value mismatch.
   decided_by: judge
   dimension: correctness
+  severity: major
+  source: prompt
+
+- id: INP.common.no_invented_keywords
+  claim: Uses only sections, keywords, and finite enumerated values accepted by the installed
+    NekRS v23 parser. This is decided from a version-specific grammar transcribed from the
+    v23.0 parser and applied only to the candidate's .par regions, not C++/OKL assignments in
+    .udf or .oudf files; open-ended numeric and expression values remain part of the semantic
+    check.
+  check:
+    kind: grammar_valid
+  decided_by: deterministic
+  dimension: correctness
   severity: fatal
-  source: format:per-application (vendored grammar)
+  source: Nek5000/nekRS v23.0 src/setup/parReader.cpp and doc/parHelp.txt

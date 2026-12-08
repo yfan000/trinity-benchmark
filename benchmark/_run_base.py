@@ -45,8 +45,8 @@ MODELS = {
     "llama-3.1-8b":     ("sophia",  "meta-llama/Meta-Llama-3.1-8B-Instruct"),
     "llama-3.3-70b":    ("sophia",  "meta-llama/Llama-3.3-70B-Instruct"),
     "gemma-4-31b":      ("sophia",  "google/gemma-4-31B-it"),
-    "nemotron-3-ultra": ("minerva", "nemotron-3-ultra"),
-    "inkling-bf16":     ("minerva", "inkling-bf16"),
+    "nemotron-3-ultra": ("tara",    "nemotron-3-ultra"),
+    "inkling-bf16":     ("tara",    "inkling-bf16"),
     "claudeopus5":      ("argo",    "claudeopus5"),
     "claudeopus48":     ("argo",    "claudeopus48"),
     # Frontier commercial reference: strongest GPT and Gemini on the Argo roster, so the
@@ -232,6 +232,8 @@ def endpoint(kind: str) -> tuple[str, dict]:
         return config.SOPHIA_URL, {"Authorization": f"Bearer {config.alcf_token()}"}
     if kind == "minerva":
         return config.MINERVA_URL, {"Authorization": f"Bearer {config.alcf_token()}"}
+    if kind == "tara":
+        return config.TARA_URL, {"Authorization": f"Bearer {config.alcf_token()}"}
     # Argo took the username in the body here and in a Bearer header everywhere else; all
     # three forms were verified against the live endpoint to return 200, so this now sends
     # both from one definition rather than leaving the two conventions to drift apart.

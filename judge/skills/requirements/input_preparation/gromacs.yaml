@@ -10,9 +10,7 @@ requirements:
     compiles them into the .tpr
   decided_by: deterministic
   check:
-    kind: no_contents_for
-    values:
-    - .tpr
+    kind: gromacs_tpr_contract
   dimension: correctness
   severity: fatal
   source: format:GROMACS
@@ -20,13 +18,17 @@ requirements:
     required to RUN, but it is produced by `gmx grompp`, not by an editor.'
 - id: INP.gromacs.grompp_step_stated
   claim: The answer states the grompp invocation that produces the .tpr
-  decided_by: judge
+  decided_by: deterministic
+  check:
+    kind: grompp_invocation
   dimension: completeness
   severity: major
   source: format:GROMACS
 - id: INP.gromacs.mdp_keys_real
   claim: Every .mdp key is a real GROMACS option
-  decided_by: judge
+  decided_by: deterministic
+  check:
+    kind: gromacs_mdp_keys
   dimension: correctness
   severity: fatal
   source: format:GROMACS

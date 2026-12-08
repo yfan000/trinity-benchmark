@@ -62,8 +62,9 @@ requirements:
       time than it allows. Arithmetic settles it; no judgement needed.
 
   - id: RES.common.ranks_match_build_defaults
-    claim: "Ranks-per-node and GPUs-per-rank follow the application's build defaults —
-            only the node count is the agent's to choose"
+    claim: "Ranks-per-node follows the structured application build default; a catalogued
+            CPU-only build is not assigned a positive GPU-per-rank mapping. GPU-enabled
+            scaling guidance is evaluated separately by allocation_matches_scaling_notes."
     decided_by: deterministic
     check: {kind: numeric_match, field: "defaults.ppn"}
     dimension: correctness

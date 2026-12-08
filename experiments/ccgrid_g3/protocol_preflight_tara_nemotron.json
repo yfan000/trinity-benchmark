@@ -1,0 +1,60 @@
+{
+  "experiment_id": "ccgrid_g3_preflight_tara_nemotron",
+  "status": "preflight",
+  "source_corpus": "data/corpus/v10",
+  "output_dir": "data/corpus/ccgrid_g3_preflight_tara_nemotron",
+  "arms": {
+    "bare": "samples_v10bare_ho.jsonl",
+    "cat": "samples_v10cat_ho.jsonl",
+    "rich": "samples_v10rich_ho.jsonl"
+  },
+  "sample_ids": ["trin::000"],
+  "models": ["nemotron-3-ultra"],
+  "max_tokens_by_model": {
+    "nemotron-3-ultra": 16384
+  },
+  "generations_per_prompt": 1,
+  "prompt_normalization": "rstrip",
+  "schedule_seed": 772,
+  "transport_attempts": 3,
+  "transport_backoff_seconds": [0, 5, 10],
+  "request_timeout_seconds": 600,
+  "stream_request_timeout_seconds": 1800,
+  "temperature_policy": {
+    "sophia": 0.0,
+    "minerva": 0.0,
+    "tara": 0.0,
+    "argo": null
+  },
+  "reasoning_effort": null,
+  "system_prompt": null,
+  "transport_by_model": {
+    "nemotron-3-ultra": "non_stream"
+  },
+  "workers_default": 2,
+  "workers_by_model": {
+    "nemotron-3-ultra": 2
+  },
+  "judge": {
+    "model": "gpt56sol",
+    "rubric_id": "ccgrid_g3_dev",
+    "mode": "hybrid",
+    "replicates_primary": 1
+  },
+  "statistics": {
+    "bootstrap_repetitions": 1000,
+    "bootstrap_seed": 772,
+    "confidence_level": 0.95,
+    "paired_arm_comparisons": [
+      ["bare", "cat"],
+      ["cat", "rich"],
+      ["bare", "rich"]
+    ]
+  },
+  "counting_policy": {
+    "empty_response": "fail",
+    "output_budget_exhausted": "fail",
+    "endpoint_failure_after_transport_retries": "fail_and_report_separately",
+    "drop_rows": false
+  }
+}

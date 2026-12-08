@@ -161,7 +161,8 @@ requirements:
     claim: "Fully concrete and submittable — no placeholder paths, no `replace this` comments,
             no unsubstituted example filenames from a worked example"
     decided_by: deterministic
-    check: {kind: regex_absent, pattern: '<[A-Z_]{3,}>|YOUR_|replace\s+this|/path/to/|TODO'}
+    check: {kind: regex_absent, one_sided: true,
+            pattern: '(?i:YOUR_|/path/to/|TODO|FIXME|example\.(?:org|com)|\breplace(?:\s+this|[^\n]{0,60}\b(?:actual|exact|your)\b)|\badjust[^\n]{0,50}\b(?:actual|exact)\b|\bmust be set before submission\b|\byour\s+(?:prompt|environment|module|path|executable)\b)|__[A-Z][A-Z0-9_]+__|^\s*#PBS\s+-J\s*(?:#.*)?$'}
     dimension: usability
     severity: fatal
     source: "model"

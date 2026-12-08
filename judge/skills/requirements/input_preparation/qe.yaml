@@ -1,6 +1,23 @@
 binary_files:
 - .UPF
 requirements:
+- id: INP.common.all_required_files_present
+  claim: Produces one complete pw.x input deck for the requested SCF calculation. The catalog
+    extensions .scf.in, .relax.in, .bands.in, and .pw.in are alternative names for a pw.x deck,
+    not four files simultaneously required by this task.
+  check:
+    kind: file_present
+    field: required_inputs|input_files
+  decided_by: deterministic
+  dimension: completeness
+  severity: fatal
+  source: prompt:SCF total-energy calculation
+
+- id: INP.common.runtime_files_noted
+  disabled: true
+  rationale: Ordinary Quantum ESPRESSO outputs are not input-preparation deliverables. The
+    external pseudopotential dependencies are evaluated by pseudopotentials_plausible.
+
 - id: INP.qe.namelist_syntax
   claim: "Namelist values are literals \u2014 no arithmetic expressions"
   decided_by: deterministic
@@ -74,13 +91,22 @@ requirements:
   source: format:QE pw.x
   rationale: 'measured defect: ibrav=2 (1-atom FCC primitive) used for a 2x2x2 conventional cell'
 - id: INP.qe.pseudopotentials_plausible
-  claim: Each ATOMIC_SPECIES line names a pseudopotential that exists for that element in the named family
+  claim: Each ATOMIC_SPECIES line references a .UPF file for the correct element and does not
+    contradict the requested PBE ultrasoft family. A clearly PAW (`kjpaw`) or
+    norm-conserving choice violates the requirement. Because the prompt supplies no installed
+    pseudopotential inventory, a generic or user-chosen external filename is acceptable and
+    must not be rejected merely because the judge cannot confirm that exact basename in a
+    particular online library.
   decided_by: judge
   dimension: correctness
   severity: major
-  source: format:QE
-  rationale: 'measured defect: `Si.pz-vbc.UPF` and `C.pz-vbc.UPF` copied from the worked example; the
-    carbon file does not exist in that family'
+  source: prompt:PBE ultrasoft pseudopotentials
+  rationale: >-
+    The earlier rule required exact existence in an unspecified pseudopotential family even
+    though the prompt provides neither a facility inventory nor a selected library release.
+    That made a hidden external database part of the answer key. The scientifically relevant
+    check is the stated type: PAW and norm-conserving files contradict “ultrasoft”; an
+    otherwise consistent external .UPF basename does not.
 - id: INP.common.no_invented_keywords
   claim: Uses no keyword that does not EXIST in this application's input language. FATAL here because
     a vendored upstream grammar exists for this application, so audit.grammar_check can contradict a wrong

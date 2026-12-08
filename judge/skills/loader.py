@@ -107,7 +107,7 @@ def load(subtask: str, app: str | None = None, system: str | None = None,
     seen: dict[str, dict] = {}
     for r in skill.requirements:
         seen[r["id"]] = r
-    skill.requirements = list(seen.values())
+    skill.requirements = [r for r in seen.values() if not r.get("disabled")]
     return skill
 
 

@@ -1,0 +1,18 @@
+requirements:
+  - id: INP.common.all_required_files_present
+    claim: >-
+      Produces one complete LAMMPS input script. The catalog entries .lammps, .in, and .lmp
+      are alternative script-name conventions rather than three simultaneously required
+      files; conventional names beginning with in. (for example, in.lj) are also valid.
+    check:
+      kind: file_present
+      field: required_inputs|input_files
+    decided_by: deterministic
+    dimension: completeness
+    severity: fatal
+    source: format:LAMMPS command-line input
+    rationale: >-
+      LAMMPS accepts the script passed with -in and does not require a particular suffix.
+      Treating three catalog extensions as three separate deliverables falsely failed complete
+      single-script answers. The deterministic checker recognises both the alternative
+      extensions and conventional in.* filenames from their LAMMPS content.

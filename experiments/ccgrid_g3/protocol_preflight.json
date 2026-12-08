@@ -1,0 +1,97 @@
+{
+  "experiment_id": "ccgrid_g3_preflight",
+  "status": "preflight",
+  "source_corpus": "data/corpus/v10",
+  "output_dir": "data/corpus/ccgrid_g3_preflight",
+  "arms": {
+    "bare": "samples_v10bare_ho.jsonl",
+    "cat": "samples_v10cat_ho.jsonl",
+    "rich": "samples_v10rich_ho.jsonl"
+  },
+  "sample_ids": [
+    "trin::000"
+  ],
+  "models": [
+    "gemma-4-31b",
+    "gpt-oss-120b",
+    "inkling-bf16",
+    "llama-3.1-8b",
+    "nemotron-3-ultra",
+    "claudehaiku45",
+    "claudeopus5",
+    "claudesonnet5",
+    "gemini31flashlite",
+    "gemini35flash",
+    "gpt56luna",
+    "gpt56sol"
+  ],
+  "max_tokens_by_model": {
+    "gemma-4-31b": 4096,
+    "gpt-oss-120b": 16384,
+    "inkling-bf16": 16384,
+    "llama-3.1-8b": 4096,
+    "nemotron-3-ultra": 16384,
+    "claudehaiku45": 16384,
+    "claudeopus5": 65536,
+    "claudesonnet5": 65536,
+    "gemini31flashlite": 16384,
+    "gemini35flash": 16384,
+    "gpt56luna": 16384,
+    "gpt56sol": 16384
+  },
+  "generations_per_prompt": 1,
+  "prompt_normalization": "rstrip",
+  "schedule_seed": 772,
+  "transport_attempts": 3,
+  "transport_backoff_seconds": [0, 5, 10],
+  "request_timeout_seconds": 600,
+  "stream_request_timeout_seconds": 1800,
+  "temperature_policy": {
+    "sophia": 0.0,
+    "minerva": 0.0,
+    "argo": null
+  },
+  "reasoning_effort": null,
+  "system_prompt": null,
+  "transport_by_model": {
+    "gemma-4-31b": "non_stream",
+    "gpt-oss-120b": "non_stream",
+    "inkling-bf16": "non_stream",
+    "llama-3.1-8b": "non_stream",
+    "nemotron-3-ultra": "non_stream",
+    "claudehaiku45": "non_stream",
+    "claudeopus5": "stream",
+    "claudesonnet5": "stream",
+    "gemini31flashlite": "non_stream",
+    "gemini35flash": "non_stream",
+    "gpt56luna": "non_stream",
+    "gpt56sol": "non_stream"
+  },
+  "workers_default": 3,
+  "workers_by_model": {
+    "inkling-bf16": 2,
+    "nemotron-3-ultra": 2
+  },
+  "judge": {
+    "model": "gpt56sol",
+    "rubric_id": "ccgrid_g3_dev",
+    "mode": "hybrid",
+    "replicates_primary": 1
+  },
+  "statistics": {
+    "bootstrap_repetitions": 1000,
+    "bootstrap_seed": 772,
+    "confidence_level": 0.95,
+    "paired_arm_comparisons": [
+      ["bare", "cat"],
+      ["cat", "rich"],
+      ["bare", "rich"]
+    ]
+  },
+  "counting_policy": {
+    "empty_response": "fail",
+    "output_budget_exhausted": "fail",
+    "endpoint_failure_after_transport_retries": "fail_and_report_separately",
+    "drop_rows": false
+  }
+}

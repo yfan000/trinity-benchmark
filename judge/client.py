@@ -90,7 +90,10 @@ def complete(judge_id: str, prompt: str, *, max_tokens: int | None = None,
                     messages=[{"role": "user", "content": prompt}], **kw)
                 text = judge_mod._text_of(msg)
                 meta = {"finish_reason": msg.stop_reason,
+                        "prompt_tokens": getattr(msg.usage, "input_tokens", None),
                         "output_tokens": msg.usage.output_tokens,
+                        "total_tokens": ((getattr(msg.usage, "input_tokens", 0) or 0)
+                                         + (getattr(msg.usage, "output_tokens", 0) or 0)),
                         "blocks": [b.type for b in msg.content]}
             else:
                 hdr, body_extra = config.argo_auth()
@@ -106,8 +109,11 @@ def complete(judge_id: str, prompt: str, *, max_tokens: int | None = None,
                 ch = (d.get("choices") or [{}])[0]
                 m = ch.get("message") or {}
                 text = (m.get("content") or m.get("reasoning_content") or "").strip()
+                usage = d.get("usage") or {}
                 meta = {"finish_reason": ch.get("finish_reason"),
-                        "output_tokens": (d.get("usage") or {}).get("completion_tokens"),
+                        "prompt_tokens": usage.get("prompt_tokens"),
+                        "output_tokens": usage.get("completion_tokens"),
+                        "total_tokens": usage.get("total_tokens"),
                         "blocks": None}
 
             meta |= {"judge": judge_id, "provider": spec["provider"], "model": spec["model"],

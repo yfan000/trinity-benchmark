@@ -10,8 +10,10 @@
 requirements:
 
   - id: INP.common.all_required_files_present
-    claim: "Every file the catalog lists as required is produced"
-    decided_by: deterministic
+    claim: "Every hand-authored input file explicitly required by the task is produced.
+            Alternative filename extensions in a catalog are not separate files, and binary,
+            bulk-data, external, or runtime-generated dependencies are not hand-authored."
+    decided_by: judge
     # The alternation is load-bearing, not decoration: 97 catalog entries carry
     # `required_inputs` and 96 carry `input_files`, and since r26 made `field:` actually mean
     # something, declaring only the first would silently stop checking dozens of applications.
@@ -104,10 +106,12 @@ requirements:
     # refuses to score the published table at all. audit.matrix drops rules introduced later
     # than the rubric it is replaying.
     introduced_in: r31
-    claim: "A binary or runtime-generated file the run needs is identified as produced at
-            runtime or by a build tool — a command, or a note saying so. Fires only where such
-            a file is REQUIRED by the task; never on a file the answer had no reason to mention,
-            and never where contents were fabricated, which no_binary_contents already covers."
+    claim: "A binary, external, or tool-generated INPUT that the run needs is identified as
+            external or as produced by the appropriate build/preprocessing tool — a command,
+            or a note saying so. Fires only where such an input dependency is required by the
+            task; never on ordinary solver OUTPUTS such as logs, XML data, checkpoint folders,
+            or result files, never on a file the answer had no reason to mention, and never
+            where contents were fabricated, which no_binary_contents already covers."
     decided_by: judge
     dimension: completeness
     severity: major
@@ -180,10 +184,13 @@ requirements:
   # writing it in that format's file, not by re-adding an abstract rule here.
 
   - id: INP.common.no_truncation
-    claim: "Every file is written out complete — no ellipses, no placeholder paths,
-            no unresolved TODOs"
+    claim: "Every hand-authored file that the answer produces is complete — no ellipses, no
+            placeholder paths, and no unresolved TODOs. Do not call an answer truncated merely
+            because it does not hand-author a binary, bulk-data, external, or runtime-generated
+            dependency; required-file coverage and external-input notes are separate rules."
     decided_by: deterministic
-    check: {kind: regex_absent, pattern: '\.\.\.$|<\.\.\.>|/path/to/|TODO|FIXME|\[truncated'}
+    check: {kind: regex_absent, one_sided: true,
+            pattern: '^\s*(?:#|;|//)?\s*(?:\[?\.\.\.\]?|…)\s*(?:\([^)]*\))?\s*$|\.\.\.\s*(?:\([^)]*\))?\s*(?i:continues|omitted|remaining|atoms|lines|records)|<\.\.\.>|/path/to/|TODO|FIXME|\[[^\n]*(?i:truncated|omitted|clipped)|(?i:\bfor brevity\b)'}
     dimension: completeness
     severity: major
     source: "model"

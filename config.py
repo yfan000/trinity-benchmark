@@ -78,13 +78,19 @@ def argo_auth() -> tuple[dict, dict]:
     return ({"Authorization": f"Bearer {ARGO_USER}", "Content-Type": "application/json"},
             {"user": ARGO_USER})
 
-# Minerva — ALCF's third inference cluster (NVIDIA B200), separate from Sophia (A100) and
-# Metis (SambaNova). Both models here are "Always Hot" per ALCF's docs (never cold/down),
-# unlike most of Sophia's roster. Same OpenAI-compatible chat/completions shape and the
-# same Globus bearer token as Sophia — only the base URL and model IDs differ.
+# Minerva — ALCF's NVIDIA B200 inference cluster. The frozen v10 models were served here, but
+# both unchanged model IDs now resolve on Tara instead. Keep the historical URL explicit so
+# archived runs retain their serving provenance.
 _DEFAULT_MINERVA_URL = "https://inference-api.alcf.anl.gov/resource_server/minerva/api/v1"
 MINERVA_URL = os.getenv("MINERVA_ENDPOINT", _DEFAULT_MINERVA_URL)
-MINERVA_MODELS = [
+MINERVA_MODELS = []
+
+# ALCF retired Inkling-BF16's Minerva deployment and returned this Tara deployment as its
+# exact replacement location on 2026-12-04. The model ID is unchanged; only the serving
+# cluster moved. Tara uses the same OpenAI-compatible API and Globus bearer token.
+_DEFAULT_TARA_URL = "https://inference-api.alcf.anl.gov/resource_server/tara/api/v1"
+TARA_URL = os.getenv("TARA_ENDPOINT", _DEFAULT_TARA_URL)
+TARA_MODELS = [
     "nemotron-3-ultra",
     "inkling-bf16",
 ]

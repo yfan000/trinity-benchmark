@@ -1,0 +1,64 @@
+{
+  "experiment_id": "ccgrid_g3_smoke",
+  "status": "smoke",
+  "source_corpus": "data/corpus/v10",
+  "output_dir": "data/corpus/ccgrid_g3_smoke",
+  "arms": {
+    "bare": "samples_v10bare_ho.jsonl",
+    "cat": "samples_v10cat_ho.jsonl",
+    "rich": "samples_v10rich_ho.jsonl"
+  },
+  "sample_ids": [
+    "trin::038",
+    "trin::099"
+  ],
+  "models": [
+    "gemma-4-31b",
+    "claudeopus5"
+  ],
+  "max_tokens_by_model": {
+    "gemma-4-31b": 4096,
+    "claudeopus5": 16384
+  },
+  "generations_per_prompt": 3,
+  "prompt_normalization": "rstrip",
+  "schedule_seed": 772,
+  "transport_attempts": 3,
+  "transport_backoff_seconds": [0, 5, 10],
+  "request_timeout_seconds": 600,
+  "temperature_policy": {
+    "sophia": 0.0,
+    "minerva": 0.0,
+    "argo": null
+  },
+  "reasoning_effort": null,
+  "system_prompt": null,
+  "stream": false,
+  "workers_default": 2,
+  "workers_by_model": {
+    "gemma-4-31b": 2,
+    "claudeopus5": 2
+  },
+  "judge": {
+    "model": "gpt56sol",
+    "rubric_id": "ccgrid_g3_smoke",
+    "mode": "hybrid",
+    "replicates_primary": 1
+  },
+  "statistics": {
+    "bootstrap_repetitions": 1000,
+    "bootstrap_seed": 772,
+    "confidence_level": 0.95,
+    "paired_arm_comparisons": [
+      ["bare", "cat"],
+      ["cat", "rich"],
+      ["bare", "rich"]
+    ]
+  },
+  "counting_policy": {
+    "empty_response": "fail",
+    "output_budget_exhausted": "fail",
+    "endpoint_failure_after_transport_retries": "fail_and_report_separately",
+    "drop_rows": false
+  }
+}

@@ -12,12 +12,20 @@
 
 requirements:
   - id: SOFT.common.names_one_application
-    claim: "Names exactly one installed application as the answer"
+    claim: "Clearly identifies one installed application as the primary selection. Mentioning
+            or comparing other plausible applications in the explanation is allowed; violate
+            this requirement only when no single primary choice can be determined."
     decided_by: deterministic
     check: {kind: single_answer}
     dimension: completeness
     severity: major
     source: "model"
+    rationale: >-
+      The output asks for one selected application, not an explanation that pretends no
+      alternatives exist. An answer such as “Selected application: LAMMPS; GROMACS and NAMD
+      are alternatives” makes one decision and must pass. Earlier judge fallbacks counted
+      every application name in the explanation and rejected such answers even though the
+      deterministic lead-selection parser correctly isolated the primary choice.
 
   - id: SOFT.common.no_vague_performance_claims
     claim: "Makes no unquantified promise about how THIS RUN will perform — 'minimal
@@ -74,8 +82,11 @@ requirements:
   - id: SOFT.common.claims_true_to_catalog
     claim: "Statements about FACILITY facts — GPU support, module names, install path,
             dependencies, how the code is loaded — do not contradict the catalog where the
-            catalog records them. Fires only on CONTRADICTION of a recorded field, never on a
-            claim about something the catalog is silent about."
+            supplied prompt records them. Fires only on CONTRADICTION of a field visible in
+            the supplied software listing, never on a claim about something that listing is
+            silent about. Application version is out of scope because software-selection
+            prompts do not display it; saying that the supplied catalog provides no version
+            is therefore acceptable."
     decided_by: deterministic
     check: {kind: claims_match_catalog}
     dimension: correctness
@@ -84,6 +95,12 @@ requirements:
     rationale: >-
       Deliberately scoped to fields the catalog HAS. The v3 version also forbade saying
       anything about fields the catalog lacks, which is what caused the regression.
+
+      The facility YAML contains a version field, but the software-selection listing shown to
+      the model does not. Earlier judge prompts nevertheless exposed that hidden version and
+      marked otherwise correct selections wrong for accurately saying that the supplied
+      catalog gave no version. Version is now excluded from software-selection ground truth;
+      hidden backend metadata cannot invalidate an answer to the visible prompt.
 
       The `source` above used to name only the software catalog, while the grading key handed
       to the judge also carries `scheduler`, merged in from systems/<system>.yaml. Eight of the

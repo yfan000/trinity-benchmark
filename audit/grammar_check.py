@@ -292,6 +292,25 @@ def version_keys(app: str, installed: str | None, field: str) -> set[str] | None
     return out or None
 
 
+def version_body(app: str, installed: str | None) -> dict | None:
+    """Return one exact release record, or None when the installed version is ambiguous.
+
+    Section-specific grammars cannot safely be unioned the way a flat key list can: the same
+    key may be legal in one section and illegal in another.  Aurora's catalog value ``v23`` is
+    a bounded prefix that resolves to the sole held release ``23.0``, so it is exact enough
+    for the parser-derived NekRS grammar below.
+    """
+    f = GRAM / f"{app}_versions.yaml"
+    if not installed or not f.exists():
+        return None
+    d = yaml.safe_load(f.read_text())
+    rel = d.get("installed_versions_in_catalog") or []
+    lo, hi, conf = release_position(app, installed)
+    if lo is None or hi is None or lo != hi or conf == "branch":
+        return None
+    return ((d.get("versions") or {}).get(rel[lo]) or None)
+
+
 def check_gromacs(text: str, g: dict, installed: str | None = None) -> list[str]:
     """.mdp is flat. Hyphen and underscore are interchangeable."""
     known = {_sep(k) for k in (version_keys("gromacs", installed, "flat_keys") or g["flat_keys"])}
@@ -302,6 +321,27 @@ def check_gromacs(text: str, g: dict, installed: str | None = None) -> list[str]
             if _fold(m.group(1)).replace("-", "_") not in known:
                 out.append(m.group(1))
     return sorted(set(out))
+
+
+def _nekrs_par_text(text: str) -> str:
+    """Return candidate ``.par`` regions without treating UDF C++ as INI assignments.
+
+    The earlier whole-answer scan kept the last INI section active after a closing fence.  A
+    later UDF line such as ``udf.properties = ...`` was therefore misread as a key in [OCCA]
+    or [PRESSURE].  Prefer fenced blocks labelled as ``.par``, INI, or containing [GENERAL].
+    The final alternative retains the old whole-answer behaviour for unlabelled malformed
+    answers, where no plausible parameter block can be isolated.
+    """
+    blocks: list[str] = []
+    fence = re.compile(r"(?ms)^```([^\n]*)\n(.*?)(?:^```\s*$|\Z)")
+    for match in fence.finditer(text):
+        info, body = match.group(1).strip().lower(), match.group(2)
+        before = text[max(0, match.start() - 300):match.start()].lower()
+        recent_heading = before[before.rfind("\n#"):] if "\n#" in before else before
+        labelled_par = bool(re.search(r"(?:`|\b)[\w.-]+\.par(?:`|\b)", recent_heading))
+        if labelled_par or info in {"ini", "par"} or re.search(r"(?mi)^\s*\[GENERAL\]\s*$", body):
+            blocks.append(body)
+    return "\n".join(blocks) if blocks else text
 
 
 def check_nekrs(text: str, g: dict, installed: str | None = None) -> tuple[list[str], list[str]]:
@@ -315,21 +355,43 @@ def check_nekrs(text: str, g: dict, installed: str | None = None) -> tuple[list[
     it invalid -- the one case all session where the judge was right and the parser wrong.
     """
     known = {_fold(k): {_fold(x) for x in v} for k, v in g["sections"].items()}
+    release = version_body("nekrs", installed)
+    release_section_keys = (release or {}).get("section_keys") or {}
+    if release_section_keys:
+        # The v23 lists come from that release's parser, not by subtracting section names from
+        # the development grammar.  This matters for writeInterval/checkpointInterval and for
+        # every key inside the pre-rename [VELOCITY]/[PRESSURE] sections.
+        known = {
+            _fold(section): {_fold(key) for key in keys}
+            for section, keys in release_section_keys.items()
+        }
     rel_sections = version_keys("nekrs", installed, "sections")
-    if rel_sections:
+    if rel_sections and not release_section_keys:
         # Keep the vendored grammar's KEY lists (the per-release data records section names
         # only), but restrict which SECTIONS exist to the installed release.
         known = {k: v for k, v in known.items() if k in rel_sections}
         for extra in rel_sections - set(known):
             known[extra] = set(g.get("common_field_keys") or ())
+    pattern_source = ((release or {}).get("section_patterns")
+                      if release_section_keys else None) or g["section_patterns"]
     pats = [(re.compile(p["pattern"], re.I), {_fold(k) for k in p["keys"]})
-            for p in g["section_patterns"]]
-    common = {_fold(k) for k in g["common_field_keys"]}
-    field = {_fold(f) for f in g["field_sections"]}
-    declared = {_fold(v) for m in re.finditer(r"(?mi)^\s*userSections\s*=([^\n]*)", text)
+            for p in pattern_source]
+    common = {_fold(k) for k in ((release or {}).get("common_field_keys")
+                                 if release_section_keys else g["common_field_keys"])}
+    field = {_fold(f) for f in ((release or {}).get("field_sections")
+                                if release_section_keys else g["field_sections"])}
+    field_patterns = [re.compile(f, re.I) for f in field if f.startswith("^")]
+    enum_values = {
+        _fold(path): {_fold(v) for v in values}
+        for path, values in (((release or {}).get("enum_values") or {}).items())
+    }
+    toplevel = {_fold(x) for x in ((release or {}).get("toplevel_keys")
+                                   if release_section_keys else g["toplevel_keys"])}
+    scan = _nekrs_par_text(text)
+    declared = {_fold(v) for m in re.finditer(r"(?mi)^\s*userSections\s*=([^\n]*)", scan)
                 for v in re.split(r"[,\s]+", m.group(1)) if v.strip()}
     out, ver, cur = [], [], ""
-    for ln in text.splitlines():
+    for ln in scan.splitlines():
         s = ln.split("#")[0].strip()
         if (m := re.match(r"^\[([^\]]+)\]$", s)):
             cur = m.group(1).strip()
@@ -351,7 +413,7 @@ def check_nekrs(text: str, g: dict, installed: str | None = None) -> tuple[list[
                               f"releases, so this is NOT treated as an error"))
             else:
                 out.append(f"section [{cur}]")
-        elif (m := re.match(r"^([A-Za-z_][\w./<>-]*)\s*=", s)):
+        elif (m := re.match(r"^([A-Za-z_][\w./<>-]*)\s*=\s*(.*?)\s*$", s)):
             f, k = _fold(cur), _fold(m.group(1))
             if not cur:
                 # A key before any [SECTION]. This used to `continue`, and it is the single
@@ -360,7 +422,7 @@ def check_nekrs(text: str, g: dict, installed: str | None = None) -> tuple[list[
                 # lx1, lelg), the judge called every one invented, and the parser reported
                 # clean because it never looked. .par requires [GENERAL], so a key outside any
                 # section is malformed whatever the key is named.
-                if k not in {_fold(x) for x in g["toplevel_keys"]}:
+                if k not in toplevel:
                     out.append(f"{m.group(1)} outside any section")
                 continue
             if f in declared:
@@ -369,12 +431,28 @@ def check_nekrs(text: str, g: dict, installed: str | None = None) -> tuple[list[
             for p, ks in pats:
                 if p.match(cur):
                     allowed |= ks
-            if f in field or any(p.match(cur) for p, _ in pats):
+            if f in field or any(p.match(cur) for p in field_patterns) \
+                    or any(p.match(cur) for p, _ in pats):
                 allowed |= common
             if f.upper() in RENAMED_NEKRS:
                 allowed |= known.get(_fold(RENAMED_NEKRS[f.upper()]), set()) | common
             if allowed and k not in allowed:
                 out.append(f"[{cur}] {m.group(1)}")
+                continue
+
+            # A small set of finite parser enums can be settled exactly.  Numeric and
+            # expression-valued settings intentionally stay out of this check.  Composite v23
+            # values use '+', so every component must be one of the parser's accepted tokens.
+            valid = enum_values.get(_fold(f"{cur}.{m.group(1)}"))
+            if valid:
+                raw_value = m.group(2).strip().strip('"\'')
+                parts = [part.strip().split("=", 1)[0] for part in raw_value.split("+")]
+                invalid = [part for part in parts if _fold(part) not in valid]
+                if invalid:
+                    out.append(
+                        f"[{cur}] {m.group(1)} value {raw_value!r} "
+                        f"(accepts {', '.join(sorted(valid))})"
+                    )
     return sorted(set(out)), sorted(set(ver))
 
 
@@ -425,8 +503,18 @@ def validate(app: str, text: str, installed: str | None = None) -> dict | None:
                 continue
             keep.append(u)
         bad = keep
+    resolved = version_body(app, installed)
+    lo, _hi, conf = release_position(app, installed)
+    version_doc = (yaml.safe_load((GRAM / f"{app}_versions.yaml").read_text())
+                   if installed and (GRAM / f"{app}_versions.yaml").exists() else {})
+    releases = version_doc.get("installed_versions_in_catalog", [])
+    release_ref = (((version_doc.get("sources") or {}).get(releases[lo]) or {}).get("ref")
+                   if resolved and lo is not None and lo < len(releases) else None)
+    ref = (f"{g['source']['repo']}@{release_ref or releases[lo]}"
+           if resolved and lo is not None and conf != "branch" and lo < len(releases)
+           else f"{g['source']['repo']}@{g['source']['ref']}")
     return {"app": app, "unknown": bad, "version_sensitive": ver,
-            "ref": f"{g['source']['repo']}@{g['source']['ref']}",
+            "ref": ref,
             "installed": installed}
 
 

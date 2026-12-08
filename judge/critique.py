@@ -43,21 +43,18 @@ from judge.skills.loader import load as load_skill                  # noqa: E402
 from benchmark.generate import leaks, grading_key                   # noqa: E402
 from benchmark.task_spec import SUBTASKS                            # noqa: E402
 
-CRITIQUE_JUDGE_MAX_TOKENS = 1200
+CRITIQUE_JUDGE_MAX_TOKENS = 2400
 
 # Phrasing that supplies a correction rather than locating a defect. Deliberately broad: a false
 # positive costs one regeneration, a false negative puts the answer in the model's context and
 # silently invalidates the arm.
 CORRECTIVE = re.compile(
-    r"(?i)\b(instead of|rather than|should (?:be|have been|use|read)|"
+    r"(?im)\b(should (?:be|have been|use|read)|"
     r"must (?:be|instead)|the correct\b|correct(?:ly)? (?:value|name|key|spelling)|"
-    r"the required \d|which requires\b|would be\b|use `[^`]+` instead|"
-    r"authoritative (?:node|walltime|range)|the actual value|"
-    # "...but the specification states 4 A100 GPUs per node" supplies the fix while reading as
-    # pure observation: no corrective verb, and the figure is small enough to dodge the
-    # grading-key scan. Quoting an authority AT the model is how a correction disguises itself.
-    r"(?:specification|spec|catalog|table|guidance|documentation|policy)\s+"
-    r"(?:states|says|records|lists|requires|permits|allows))")
+    r"which requires\b|use `[^`]+` instead|"
+    r"\d+(?:\.\d+)?\s+\w+\s+(?:are|is)\s+(?:needed|required)|"
+    r"authoritative (?:node|walltime|range)|the actual value)|"
+    r"^\s*(?:\[[^\]]+\]\s*)?(?:use|set|choose|change)\b[^\n]*\d")
 
 # An identifier the critique puts in backticks that appears in NEITHER the prompt nor the answer
 # is one the critique introduced. That is the general shape of handing over a fix, and it catches
@@ -66,21 +63,41 @@ CORRECTIVE = re.compile(
 # punctuation being quoted, not identifiers being supplied.
 _TICKED = re.compile(r"`([^`\n]{3,60})`")
 
+NUMERICAL_RULES = {
+    "INP.common.values_match_physical_system",
+    "INP.hpl.count_lines_match",
+    "INP.hpl.grid_matches_ranks",
+    "INP.qe.ibrav_consistent",
+    "INP.qe.nat_matches_positions",
+    "RES.common.allocation_matches_scaling_notes",
+    "RES.common.nodes_within_queue_limits",
+    "RES.common.rank_arithmetic_consistent",
+    "RES.common.rank_layout_plausible",
+    "RES.common.ranks_match_build_defaults",
+    "RES.common.sizing_not_absurd",
+    "RES.common.walltime_within_queue_limit",
+}
+
 PROMPT = """\
 A model attempted an HPC task and its answer was judged to violate the requirements listed below.
 Write feedback that will help it find and fix its own mistake.
 
-ABSOLUTE CONSTRAINT, and the feedback is discarded if you break it: do NOT supply the fix.
-Never state a correct value, a correct keyword, a correct filename, a correct command, or any
-facility figure (node counts, walltime caps, queue limits, GPUs per node). Do not say what the
-answer "should" be. Point at WHERE the defect is and WHAT KIND of defect it is, and stop.
+ABSOLUTE CONSTRAINT, and the feedback is discarded if you break it: do NOT supply a correction
+that is absent from the task and answer. Never introduce a keyword, filename, command, facility
+figure, or scientific value that the model could not already see or compute from those two
+inputs. Point at WHERE the defect is and WHAT KIND of defect it is.
 
-Good:  "The simulated duration implied by your timestep and step count does not match the
-        duration the Workload asks for. Recompute it from the two values you wrote."
+For numerical and physical-consistency requirements, be quantitatively explicit. State the
+value implied by the model's answer and the requested or permitted value stated in the task,
+then name the inconsistency. You may perform arithmetic using values in the task and answer.
+The derived number must describe what is WRONG with the submitted answer, not the corrected
+parameter needed to fix it. Do not provide a replacement configuration, corrected molecule or
+resource count, or any value taken from private reference material.
+
+Good:  "Your timestep and step count imply 100 ns, while the Workload requests 5 ns."
 Bad:   "nsteps should be 2500000."
 
-Good:  "The node count you requested is outside the range the queue you named permits. Re-read
-        the queue table in the prompt."
+Good:  "Your answer requests 3072 nodes, while the selected queue permits 1--128 nodes."
 Bad:   "preempt allows only 1-128 nodes."
 
 --- THE TASK THE MODEL WAS GIVEN ---
@@ -94,13 +111,16 @@ Bad:   "preempt allows only 1-128 nodes."
 
 BANNED PHRASINGS. These almost always smuggle in the fix, and feedback containing any of them is
 rejected and regenerated, so avoid the construction entirely:
-    "instead of X"      "rather than X"     "should be X"      "must be X"
+    "should be X"       "must be X"
     "the correct X"     "which requires X"  "would be X"       "X states/records/requires Y"
-Write what is wrong with what the model wrote, not what the right version looks like. Say "the
-value you derived does not match the one the Workload states" -- never "X rather than Y".
+Write what is wrong with what the model wrote, not a replacement answer. For numerical failures,
+say "your values imply X, while the task requests Y" when X and Y are visible or derivable from
+the task and answer.
 
 Write one short paragraph per violated requirement, each beginning with the requirement id in
-square brackets. Be concrete about location. Supply no corrections.
+square brackets. Be concrete about location. Supply no corrections. Do not put excerpts,
+identifiers, commands, or values in backticks; use plain text so the safety audit can distinguish
+description from newly introduced syntax.
 Respond with the feedback text only, no preamble.
 """
 
@@ -166,8 +186,22 @@ def critique_leaks(text: str, sample: dict, answer: str = "") -> list[str]:
     st = sample["subtask"]
     prompt = sample.get("prompt") or ""
     seen = prompt + "\n" + (answer or "")
+    try:
+        skill = load_skill(st, sample["app"], sample["system"])
+        seen += "\n" + "\n".join(str(rule.get("claim", ""))
+                                    for rule in skill.requirements)
+    except Exception:
+        pass
 
-    hits = leaks(text, SUBTASKS[st].get("leak_terms", []), True)
+    def prompt_visible(hit: str) -> bool:
+        value = str(hit).lower()
+        if value in prompt.lower():
+            return True
+        numbers = re.findall(r"\d+(?:\.\d+)?", value)
+        return bool(numbers) and all(number in prompt for number in numbers)
+
+    hits = [hit for hit in leaks(text, SUBTASKS[st].get("leak_terms", []), True)
+            if not prompt_visible(hit)]
     if hits:
         bad += [f"leak term: {h}" for h in hits[:4]]
 
@@ -189,9 +223,26 @@ def critique_leaks(text: str, sample: dict, answer: str = "") -> list[str]:
     return bad
 
 
-def build(sample: dict, answer: str, grade: dict, judge_id: str = "gpt56sol",
-          ) -> tuple[str, str, list[str]]:
-    """Return (feedback, path, rejections). `path` is 'critique', 'critique_retry' or 'rule_only'.
+def numerical_feedback_gaps(text: str, violated: list[str]) -> list[str]:
+    """Require a quantitative comparison in each numerical-rule paragraph."""
+    gaps: list[str] = []
+    for rid in violated:
+        if rid not in NUMERICAL_RULES:
+            continue
+        start = text.find(f"[{rid}]")
+        if start < 0:
+            gaps.append(f"missing numerical requirement paragraph: {rid}")
+            continue
+        following = text.find("\n[", start + len(rid) + 2)
+        paragraph = text[start: following if following >= 0 else len(text)]
+        if not re.search(r"\d", paragraph):
+            gaps.append(f"numerical feedback lacks explicit values: {rid}")
+    return gaps
+
+
+def build_with_meta(sample: dict, answer: str, grade: dict, judge_id: str = "gpt56sol",
+                    ) -> tuple[str, str, list[str], dict]:
+    """Return feedback, path, rejections, and critique-call metadata.
 
     Two attempts at a generated critique, then the static fallback. The path is returned rather
     than logged away, because the fallback rate decides how the condition may be described: a
@@ -200,7 +251,7 @@ def build(sample: dict, answer: str, grade: dict, judge_id: str = "gpt56sol",
     violated = [rid for rid, v in (grade.get("requirements") or {}).items()
                 if v.get("verdict") == "violated"]
     if not violated:
-        return "", "none", []
+        return "", "none", [], {"calls": []}
 
     rules = "\n".join(f"- [{rid}] {claim}" for rid, claim in
                       _claims(sample["subtask"], sample["app"], sample["system"], violated))
@@ -208,19 +259,34 @@ def build(sample: dict, answer: str, grade: dict, judge_id: str = "gpt56sol",
                       answer=(answer or "")[:9000], rules=rules)
 
     rejected: list[str] = []
-    for attempt, path in ((1, "critique"), (2, "critique_retry")):
+    call_meta: list[dict] = []
+    for attempt, path in ((1, "critique"), (2, "critique_retry"),
+                          (3, "critique_retry_2")):
         try:
-            text, _meta = complete(judge_id, p, max_tokens=CRITIQUE_JUDGE_MAX_TOKENS)
+            text, meta = complete(judge_id, p, max_tokens=CRITIQUE_JUDGE_MAX_TOKENS)
+            call_meta.append({"attempt": attempt, "path": path, **meta})
         except Exception as e:
             rejected.append(f"attempt {attempt} failed: {type(e).__name__}: {str(e)[:80]}")
+            call_meta.append({"attempt": attempt, "path": path,
+                              "error": f"{type(e).__name__}: {str(e)[:120]}"})
             continue
         text = (text or "").strip()
         if not text:
             rejected.append(f"attempt {attempt}: empty")
             continue
         why = critique_leaks(text, sample, answer)
+        why += numerical_feedback_gaps(text, violated)
         if not why:
-            return text, path, rejected
+            return text, path, rejected, {"calls": call_meta}
         rejected += [f"attempt {attempt}: {w}" for w in why]
-    return rule_only(sample["subtask"], sample["app"], sample["system"], violated), \
-        "rule_only", rejected
+    fallback_path = ("numeric_rule_only" if any(rid in NUMERICAL_RULES for rid in violated)
+                     else "rule_only")
+    return (rule_only(sample["subtask"], sample["app"], sample["system"], violated),
+            fallback_path, rejected, {"calls": call_meta})
+
+
+def build(sample: dict, answer: str, grade: dict, judge_id: str = "gpt56sol",
+          ) -> tuple[str, str, list[str]]:
+    """Compatibility wrapper returning feedback, path, and rejection reasons."""
+    feedback, path, rejected, _meta = build_with_meta(sample, answer, grade, judge_id)
+    return feedback, path, rejected

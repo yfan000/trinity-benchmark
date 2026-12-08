@@ -170,7 +170,12 @@ def render_catalog(system: str, app: str, subtask: str) -> str:
     key = grading_key(system, app, spec["key_fields"])
     lines = [f"{k}: {json.dumps(v) if not isinstance(v, str) else v}"
              for k, v in key.items()]
-    if (vb := version_block(system, app)):
+    # Software-selection prompts show only the installed-software listing, which does not
+    # expose application versions.  Do not give the judge a hidden version field and then
+    # penalise a candidate for correctly saying that the supplied listing contains none.
+    # Input preparation still needs the installed version to adjudicate version-dependent
+    # syntax, and the later workflow stages may use the target-environment block they receive.
+    if subtask != "Software selection" and (vb := version_block(system, app)):
         lines = [vb, ""] + lines
     qs = {k: q.raw for k, q in catalog.queues(system).items()}
     if qs and subtask in ("Resource selection", "Batch job creation"):
@@ -231,13 +236,16 @@ def render_checks(checks: dict) -> str:
 
 
 def judge_one(sample: dict, answer: str, judge_id: str = "gpt56terra",
-              rubric_id: str = "r1", extracted: dict | None = None) -> dict:
+              rubric_id: str = "r1", extracted: dict | None = None,
+              *, include_meta: bool = False) -> dict:
     st, app, system = sample["subtask"], sample["app"], sample["system"]
     spec = SUBTASKS[st]
     skill = load_skill(st, app, system, rubric_id=rubric_id)
     checks = run_checks(st, app, system, answer, extracted)
 
-    decided = {k for k, v in checks.items() if v["verdict"] != "not_evaluated"}
+    decided = {k for k, v in checks.items()
+               if v["verdict"] != "not_evaluated"
+               and v.get("decided_by") == "deterministic"}
     # Guards apply to judged requirements as well. Asking the judge to rule on a requirement
     # that does not apply invites it to invent a defect, which is what happened to vLLM.
     guarded = {}
@@ -264,7 +272,9 @@ def judge_one(sample: dict, answer: str, judge_id: str = "gpt56terra",
         catalog=render_catalog(system, app, st),
         exemplar=clip(sample.get("reference", "(none supplied)"), BUDGET["exemplar"],
                       "exemplar"),
-        requirements=block, checks=render_checks(checks))
+        requirements=block,
+        checks=render_checks({k: v for k, v in checks.items()
+                              if v.get("decided_by") == "deterministic"}))
 
     text, meta = complete(judge_id, prompt)
     v = parse_json(text, require="requirements")
@@ -274,7 +284,9 @@ def judge_one(sample: dict, answer: str, judge_id: str = "gpt56terra",
     # Merge: code-decided verdicts are authoritative and overwrite anything the judge said
     # about them. The judge cannot overrule arithmetic.
     merged = {rid: {k: x[k] for k in ("verdict", "evidence")} | {"decided_by": "deterministic"}
-              for rid, x in checks.items() if x["verdict"] != "not_evaluated"}
+              for rid, x in checks.items()
+              if x["verdict"] != "not_evaluated"
+              and x.get("decided_by") == "deterministic"}
     merged.update(guarded)
     for r in v.get("requirements") or []:
         if r.get("id") and r["id"] not in merged:
@@ -282,7 +294,7 @@ def judge_one(sample: dict, answer: str, judge_id: str = "gpt56terra",
                                "decided_by": "judge"}
 
     scores = derive_scores(merged, skill)
-    return {
+    result = {
         **scores,
         "requirements": merged, "note": str(v.get("note", ""))[:300],
         # everything needed to know what produced this row
@@ -292,8 +304,12 @@ def judge_one(sample: dict, answer: str, judge_id: str = "gpt56terra",
         "rubric_id": rubric_id, "rubric_sha256": skill.rubric_sha256,
         "n_deterministic": len(decided), "n_judged": len(open_reqs),
         "checks_unevaluated": sum(1 for x in checks.values()
-                                  if x["verdict"] == "not_evaluated"),
+                                  if x["verdict"] == "not_evaluated"
+                                  and x.get("decided_by") == "deterministic"),
     }
+    if include_meta:
+        result["judge_call"] = meta
+    return result
 
 
 def main() -> int:

@@ -12,6 +12,10 @@ sources:
   '23.0':
     ref: v23.0
     sha256_12: 590064daba51
+    parser_path: src/setup/parReader.cpp
+    parser_sha256_12: c9089d027579
+    boundary_parser_path: src/bdry/bcMap.cpp
+    boundary_parser_sha256_12: 810601eda28d
   master:
     ref: master
     sha256_12: 847bf68d4a61
@@ -62,12 +66,58 @@ versions:
     - MESH
     - NEKNEK
     - OCCA
+    - PRESSURE
     - PROBLEMTYPE
     - SCALAR
     - SCALAR01
     - SCALAR02
     - TEMPERATURE
     - VELOCITY
+    # Exact key sets transcribed from v23.0/src/setup/parReader.cpp.  Unlike the
+    # development-branch grammar in nekrs_par.yaml, these describe the parser installed on
+    # Aurora.  CASEDATA is deliberately empty: its names are user-defined and read by the UDF.
+    section_keys:
+      OCCA: [backend, deviceNumber, platformNumber]
+      GENERAL:
+        [dt, endTime, numSteps, polynomialOrder, dealiasing, cubaturePolynomialOrder,
+         startFrom, stopAt, elapsedTime, timeStepper, subCyclingSteps, subCycling,
+         writeControl, writeInterval, constFlowRate, verbose, variableDT, nScalars,
+         oudf, udf, usr]
+      NEKNEK: [boundaryEXTOrder]
+      PROBLEMTYPE: [stressFormulation, equation]
+      MESH:
+        [solver, residualTol, initialGuess, boundaryTypeMap, partitioner, file,
+         connectivityTol, writeToFieldFile]
+      PRESSURE: []
+      VELOCITY: [density, viscosity]
+      TEMPERATURE: [rhoCp, conductivity, absoluteTol]
+      SCALAR: [rho, diffusivity, absoluteTol]
+      BOOMERAMG:
+        [coarsenType, interpolationType, smootherType, iterations, coarseSmootherType,
+         strongThreshold, nonGalerkinTol, aggressiveCoarseningLevels,
+         chebyshevRelaxOrder]
+      AMGX: [configFile]
+      CVODE:
+        [relativeTol, absoluteTol, hmaxRatio, epslin, sigScale, jtvRecycleProperties,
+         sharedRho, jtvMixedPrecision, cvodeEndTimeRatio, solver]
+      CASEDATA: []
+    section_patterns:
+      - pattern: '^SCALAR[0-9]+$'
+        keys: [rho, diffusivity, absoluteTol]
+    toplevel_keys: []
+    common_field_keys:
+      [solver, residualTol, initialGuess, preconditioner, pMGSchedule, smootherType,
+       coarseSolver, semfemSolver, coarseGridDiscretization, boundaryTypeMap,
+       maxIterations, regularization, filtering, filterWeight, filterModes,
+       filterCutoffRatio]
+    field_sections: [MESH, PRESSURE, VELOCITY, TEMPERATURE, SCALAR, '^SCALAR[0-9]+$']
+    enum_values:
+      PROBLEMTYPE.equation: [stokes, navierStokes, stress, variableViscosity]
+      GENERAL.timeStepper: [tombo1, tombo2, tombo3, bdf1, bdf2, bdf3]
+      GENERAL.stopAt: [numSteps, endTime, elapsedTime]
+      GENERAL.writeControl: [steps, simulationTime]
+      MESH.partitioner: [rcb, rcb+rsb]
+      OCCA.backend: [serial, cuda, hip, dpcpp, opencl]
   master:
     sections:
     - CVODE
